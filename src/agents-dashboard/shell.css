@@ -160,7 +160,7 @@ button.primary, .btn.primary { background: var(--accent); border-color: var(--ac
 button.primary:hover, .btn.primary:hover { background: var(--accent-hover); }
 button.danger, .btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
 
-input[type=text], input[type=search], textarea, select {
+input[type=text], input[type=search], input[type=url], textarea, select {
   font: inherit; font-size: 13px; width: 100%; padding: 9px 12px;
   border: 1px solid var(--input-line); border-radius: 9px; background: var(--card); color: var(--text);
 }

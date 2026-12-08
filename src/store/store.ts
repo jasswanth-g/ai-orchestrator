@@ -18,4 +18,6 @@ export interface Store {
   /** Permanently delete. */
   remove(id: string): Promise<void>;
   comment(id: string, text: string): Promise<void>;
+  /** An item's comments, oldest first — where chat messages pile up on agent tasks. Optional per store. */
+  listComments?(id: string): Promise<string[]>;
 }

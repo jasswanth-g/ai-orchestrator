@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { withMe } from '../agents-prompts.ts';
 import type { ChatLine } from './triage.ts';
 
 /**
@@ -16,6 +17,10 @@ export interface Draft {
   note?: string;
   /** The message it answers. */
   forMessageId: string;
+  /** The last few messages, oldest first (Teams: shown with the draft, since there's no task). */
+  recent?: Array<{ from: string; text: string }>;
+  /** Link to open the chat (Teams). */
+  link?: string;
   at: string;
 }
 
@@ -36,20 +41,20 @@ export const DRAFT_SCHEMA = {
 
 export type Write = (system: string, prompt: string) => Promise<DraftOut>;
 
-export function draftSystem(me: { names: string[] }) {
-  return `You draft WhatsApp replies for one person: a software developer at Qwipo (B2B commerce on ONDC).${me.names.length ? ` They may be called: ${me.names.join(', ')}.` : ''} Their own earlier messages are shown as "You" — match their tone, language mix and length.
-Write the reply they would send to the latest message(s): short, natural, plain WhatsApp style, no greeting padding, no sign-off.
-Never invent facts, dates, numbers, or commitments that aren't in the conversation. If an answer needs something you don't know, write a brief holding reply (acknowledge, say you'll check) and put what to check in note.
-note is for the person, not the recipient; leave it empty if nothing needs checking.`;
+const DEFAULT_PROMPT = readFileSync(new URL('../../prompts/whatsapp-draft.md', import.meta.url), 'utf8');
+
+/** The draft system prompt: `prompts/whatsapp-draft.md`, or the user's edit of it. */
+export function draftSystem(me: { names: string[] }, text = DEFAULT_PROMPT) {
+  return withMe(text, me.names).trim();
 }
 
 /** Drafts a reply from the recent conversation (oldest first, ends with the message to answer). */
-export async function draftReply(o: { chat: string; conversation: ChatLine[]; write: Write; me: { names: string[] } }): Promise<DraftOut> {
+export async function draftReply(o: { chat: string; conversation: ChatLine[]; write: Write; me: { names: string[] }; prompt?: string }): Promise<DraftOut> {
   const prompt = `Chat with: ${o.chat}
 
 Conversation (oldest first; reply to the last message from them):
 ${o.conversation.map((l) => `[${l.at.slice(11, 16)}] ${l.from}: ${l.text}`).join('\n')}`;
-  return o.write(draftSystem(o.me), prompt);
+  return o.write(draftSystem(o.me, o.prompt), prompt);
 }
 
 /** Drafts on disk (whatsapp-drafts.json), one per chat. */
@@ -61,6 +66,10 @@ export class Drafts {
     } catch {
       this.items = {};
     }
+  }
+  /** Every draft, newest first. */
+  list(): Draft[] {
+    return Object.values(this.items).sort((a, b) => b.at.localeCompare(a.at));
   }
   get(chatJid: string): Draft | undefined {
     return this.items[chatJid];

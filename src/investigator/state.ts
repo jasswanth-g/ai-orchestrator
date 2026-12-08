@@ -24,6 +24,12 @@ export interface Investigation {
   reportVersion?: number;
   reportAt?: string;
   reviews: Review[];
+  /** Services (repos) you picked for this task: it looks there first. Unset = the Settings pick. */
+  repos?: string[];
+  /** Reference documents you attached for this task (ids in the library). */
+  references?: string[];
+  /** Closed from the dashboard: finished, hidden from the lists (Start again reopens it). */
+  closedAt?: string;
 }
 
 /** investigations.json: one entry per bug, kept until the bug is resolved or the record is removed. */

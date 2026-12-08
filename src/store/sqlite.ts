@@ -157,6 +157,10 @@ export class SqliteStore implements Store {
       .run({ id: Number(id), text, at: this.now().toISOString() });
   }
 
+  async listComments(id: string): Promise<string[]> {
+    return this.comments(id);
+  }
+
   /** Comments on an item, oldest first (answers to questions live here). */
   comments(id: string): string[] {
     return this.db

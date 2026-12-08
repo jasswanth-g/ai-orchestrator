@@ -59,13 +59,54 @@
   .change pre.before { background: var(--bad-bg); }
   .change pre.after { background: var(--ok-bg); }
   @media (max-width: 640px) { .change .ba { grid-template-columns: 1fr; } }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .split { grid-template-columns: 1fr; } }
+  /* Chat first, report as the panel on the right (Claude Desktop style). */
+  .duo { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+  .duo .side { position: sticky; top: 12px; max-height: 560px; overflow-y: auto; }
+  .report-page .duo .side { max-height: calc(100vh - 150px); }
+  .report-page .duo .chat { height: calc(100vh - 290px); }
+  @media (max-width: 1000px) { .duo { grid-template-columns: 1fr; } .duo .side { position: static; max-height: none; } }
+  .side-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 8px; }
+  .bubble code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: color-mix(in srgb, currentColor 10%, transparent); padding: 1px 4px; border-radius: 4px; }
+  .bubble pre { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: color-mix(in srgb, currentColor 8%, transparent); padding: 8px 10px; border-radius: 8px; overflow-x: auto; margin: 6px 0; white-space: pre; }
+  .bubble.claude { max-width: 92%; }
+  .chat-card { display: flex; flex-direction: column; gap: 8px; }
+  .chat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .chat { display: flex; flex-direction: column; gap: 8px; height: 460px; overflow-y: auto; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .report-page .chat { height: calc(100vh - 260px); min-height: 360px; }
+  .bubble { max-width: 85%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+  .bubble.you { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }
+  .bubble.claude { align-self: flex-start; background: var(--soft); border-bottom-left-radius: 4px; }
+  .bubble .at { display: block; font-size: 11px; opacity: .65; margin-top: 3px; }
+  .typing { align-self: flex-start; color: var(--muted); font-size: 13px; padding: 2px 4px; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; }
+  .composer textarea { flex: 1; min-height: 46px; max-height: 220px; resize: vertical; }
+  .services { margin: 0; padding-left: 18px; }
+  .prompt-edit textarea { width: 100%; min-height: 320px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .repo-list { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; margin: 8px 0; }
+  .repo-list label { display: flex; gap: 10px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .repo-list label:last-child { border-bottom: none; }
+  .ref-add { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+  @media (max-width: 900px) { .ref-add { grid-template-columns: 1fr; } }
+  .ref-add input[type=file] { font: inherit; font-size: 13px; color: var(--text-2); }
+  .ref-add input[type=file]::file-selector-button { font: inherit; font-size: 13px; padding: 6px 12px; margin-right: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; }
+  .ref { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .ref:last-child { border-bottom: none; }
+  .ref .body { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .ref .meta { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .ref .use { font-size: 13px; color: var(--text-2); }
+  .repo-list .meta { color: var(--muted); font-size: 12px; margin-left: auto; overflow-wrap: anywhere; text-align: right; }
+  .setting { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; font-size: 13px; }
+  .setting > b { min-width: 120px; font-weight: 600; }
+  .setting select { width: auto; max-width: 100%; }
   .review { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
   .review textarea { min-height: 72px; }
   pre.md { white-space: pre-wrap; font-size: 13px; margin: 0; }
   .lead { font-size: 15px; line-height: 1.6; margin: 10px 0 0; }
   .add-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
   .add-form input[type=text] { width: 220px; }
-  .add-form .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+  .add-form .check, .row label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
   pre.diff { margin: 0; padding: 10px 12px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 9px; max-height: 520px; overflow-y: auto; }
   pre.diff .add { background: var(--ok-bg); color: var(--ok); display: block; }
   pre.diff .del { background: var(--bad-bg); color: var(--bad); display: block; }
@@ -96,7 +137,7 @@
 
   <div class="pipeline" data-views="overview">
     <div class="stage link" data-go="/messenger"><div class="row"><b>Messenger</b><span id="messengerPill" class="pill dot idle">—</span></div><span class="muted">Turns your Azure DevOps work items and WhatsApp messages into tasks</span></div>
-    <div class="stage link" data-go="/investigator"><div class="row"><b>Investigator</b><span id="invPill" class="pill dot idle">—</span></div><span class="muted">Root cause + fix report per bug, in its own iTerm window</span></div>
+    <div class="stage link" data-go="/investigator"><div class="row"><b>Investigator</b><span id="invPill" class="pill dot idle">—</span></div><span class="muted">Root cause or implementation plan per task, in its own iTerm window</span></div>
     <div class="stage link" data-go="/developer"><div class="row"><b>Developer</b><span id="devPill" class="pill dot idle">—</span></div><span class="muted">Implements approved reports in a worktree — nothing committed</span></div>
   </div>
 
@@ -126,7 +167,7 @@
   </section>
 
   <section class="card section" data-views="investigator">
-    <div class="row"><h2>Investigations <span id="invCount" class="muted"></span></h2><span class="muted" id="knowledgePath"></span></div>
+    <div class="row"><h2>Investigations <span id="invCount" class="muted"></span></h2><span class="toolbar"><label class="check muted" id="invClosedToggle" hidden><input type="checkbox" id="invShowClosed"> <span id="invClosedLabel">Show closed</span></label><span class="muted" id="knowledgePath"></span></span></div>
     <div class="scroll"><table>
       <thead><tr><th>Bug</th><th>Status</th><th>Report</th><th>Started</th><th></th></tr></thead>
       <tbody id="investigations"></tbody>
@@ -135,7 +176,7 @@
   </section>
 
   <section class="card section" data-views="developer">
-    <div class="row"><h2 style="margin:0">Development <span id="devCount" class="muted"></span></h2></div>
+    <div class="row"><h2 style="margin:0">Development <span id="devCount" class="muted"></span></h2><label class="check muted" id="devClosedToggle" hidden><input type="checkbox" id="devShowClosed"> <span id="devClosedLabel">Show closed</span></label></div>
     <div class="scroll"><table>
       <thead><tr><th>Bug</th><th>Status</th><th>Worktrees</th><th>Result</th><th>Started</th><th></th></tr></thead>
       <tbody id="developments"></tbody>
@@ -166,6 +207,24 @@
       <tbody id="tasks"></tbody>
     </table></div>
     <div id="tasksEmpty" class="empty" hidden>No open tasks from the agents.</div>
+  </section>
+
+  <section class="card section" data-views="messenger">
+    <div class="row"><h2 style="margin:0">Teams</h2><span id="teamsPill" class="pill dot idle">—</span></div>
+    <p class="muted" id="teamsInfo" style="margin:8px 0 0"></p>
+    <div style="margin-top:12px"><strong style="font-size:13px">Auto-reply to</strong> <span class="muted" style="font-size:12px">— 1:1 only, and only when your todo-brain notes answer it confidently. Everyone else gets a draft.</span></div>
+    <div class="tags" id="autoReplyList" style="margin:8px 0"></div>
+    <form class="add-form" id="autoReplyAdd">
+      <input type="text" id="autoReplyName" placeholder="Name exactly as in Teams, e.g. Kranthi Lebaka" aria-label="Teams name" style="width:320px">
+      <button type="submit" class="btn">Add</button>
+      <span class="muted" id="autoReplyMsg"></span>
+    </form>
+  </section>
+
+  <section class="card section" id="teamsDraftsCard" data-views="overview messenger" hidden>
+    <div class="row"><h2 style="margin:0">Teams replies to send <span id="teamsDraftCount" class="muted"></span></h2></div>
+    <p class="muted" style="margin:6px 0 0;font-size:13px">1:1 messages the agent didn't auto-answer. Edit the draft, then Send — or Discard if you've replied yourself.</p>
+    <div id="teamsDrafts"></div>
   </section>
 
   <section class="card section" data-views="messenger">
@@ -208,6 +267,43 @@
     </details>
   </section>
 
+  <section class="card section report-page" data-views="report">
+    <div id="reportPage"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section class="card section" data-views="references">
+    <div class="row"><h2 style="margin:0">Add a reference</h2><span class="muted" id="refIndex"></span></div>
+    <div class="ref-add">
+      <form class="note-form" id="refLinkForm">
+        <strong>Link</strong>
+        <input type="url" id="refUrl" placeholder="Google Doc / Sheet / Slides, GitHub file, or any web page" required>
+        <input type="text" id="refLinkTitle" placeholder="Title (optional — taken from the page)">
+        <input type="text" id="refLinkNote" placeholder="When to use it, e.g. “ONDC retail on_confirm / payment fields”">
+        <div class="toolbar"><button type="submit" class="btn primary" id="refLinkAdd">Add link</button><span class="muted" id="refLinkMsg"></span></div>
+      </form>
+      <form class="note-form" id="refFileForm">
+        <strong>File</strong>
+        <input type="file" id="refFile" accept=".pdf,.docx,.doc,.rtf,.odt,.pages,.md,.txt,.csv,.json,.yaml,.yml,.xml,.html,.png,.jpg,.jpeg" required>
+        <input type="text" id="refFileTitle" placeholder="Title (optional — the file name)">
+        <input type="text" id="refFileNote" placeholder="When to use it">
+        <div class="toolbar"><button type="submit" class="btn primary" id="refFileAdd">Upload</button><span class="muted" id="refFileMsg"></span></div>
+      </form>
+    </div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Google files: share as “Anyone with the link can view”, or private Docs are read with your own Google Docs connector. Links are saved as text now — press Refresh when the doc changes. PDF, Word, text, Markdown, CSV, JSON, YAML and images up to 8 MB.</p>
+  </section>
+
+  <section class="card section" data-views="references">
+    <div class="row"><h2 style="margin:0">Reference documents <span id="refCount" class="muted"></span></h2></div>
+    <p class="muted" style="font-size:13px;margin:6px 0 0">The Investigator and Developer read these when an item matches — and the ones you tick when sending a task to the Investigator first.</p>
+    <div id="refList"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section class="card section" data-views="settings">
+    <div class="filters" id="settingsTabs" role="tablist"></div>
+    <p class="muted" id="agentSettingsHint" style="margin:10px 0 0;font-size:13px"></p>
+    <div id="agentSettingsBody"><p class="muted">Loading…</p></div>
+  </section>
+
   <section class="card section" data-views="activity">
     <div class="toolbar" style="margin-bottom: 10px;">
       <input type="search" id="activitySearch" placeholder="Search — a bug or task number, a chat, a person, “error”…" style="max-width: 460px">
@@ -227,17 +323,20 @@
 const $ = (id) => document.getElementById(id);
 
 // ── Pages: one HTML, sections tagged with data-views ────────────────────
-const VIEW = { '/messenger': 'messenger', '/investigator': 'investigator', '/developer': 'developer', '/activity': 'activity' }[location.pathname] ?? 'overview';
-const TITLES = { overview: 'Agents', messenger: 'Messenger agent', investigator: 'Investigator agent', developer: 'Developer agent', activity: 'Activity' };
+const VIEW = { '/messenger': 'messenger', '/investigator': 'investigator', '/developer': 'developer', '/activity': 'activity', '/report': 'report', '/settings': 'settings', '/references': 'references' }[location.pathname] ?? 'overview';
+const TITLES = { overview: 'Agents', messenger: 'Messenger agent', investigator: 'Investigator agent', developer: 'Developer agent', activity: 'Activity', report: 'Investigation', settings: 'Settings', references: 'Reference documents' };
 document.querySelectorAll('[data-views]').forEach((n) => { if (!n.dataset.views.split(' ').includes(VIEW)) n.remove(); });
 document.querySelectorAll('[data-go]').forEach((n) => { n.onclick = () => (location.href = n.dataset.go); });
 document.getElementById('pageTitle').textContent = TITLES[VIEW];
 document.getElementById('pageSub').textContent = {
   overview: 'Every agent at a glance: what came in, what needs you.',
-  messenger: 'Turns your Azure DevOps work items and WhatsApp messages into tasks.',
-  investigator: 'Root cause and fix reports per bug, each in its own iTerm session.',
+  messenger: 'Turns your Azure DevOps work items and WhatsApp messages into tasks, and drafts your Teams replies.',
+  investigator: 'Root cause or implementation plan for any task — bugs, stories, tasks, chat issues — each in its own iTerm session.',
   activity: 'Everything the agents and you did — search when you need it.',
+  references: 'Specs, API docs and notes the agents read — ONDC protocol, partner docs, anything a task needs.',
   developer: 'Implements approved fixes in a git worktree and runs the tests. Nothing is committed — you review and commit.',
+  report: 'The report and your conversation with the Investigator.',
+  settings: 'Model, start mode, repos and prompts — per agent.',
 }[VIEW];
 document.title = `${TITLES[VIEW]} · Agents`;
 const has = (id) => !!document.getElementById(id);
@@ -274,8 +373,40 @@ const LINK = {
   build_failed: ['bad', 'Build failed'], off: ['idle', 'Off'], error: ['bad', 'Error'],
 };
 
+function renderTeams(t) {
+  if (!has('teamsPill')) return;
+  if (!t?.enabled) { pill($('teamsPill'), 'idle', 'Off'); $('teamsInfo').textContent = 'Started with TEAMS=off.'; return; }
+  const ok = t.access?.ok;
+  pill($('teamsPill'), ok ? 'ok' : 'bad', ok ? 'Watching notifications' : 'No access');
+  $('teamsInfo').textContent = ok
+    ? `New 1:1 messages are picked up from Teams notifications on this Mac.${t.lastEventAt ? ` Last handled ${ago(t.lastEventAt)}.` : ''}`
+    : t.access?.reason ?? '';
+  if (document.activeElement === $('autoReplyName')) return;
+  const names = t.autoReply ?? [];
+  $('autoReplyList').replaceChildren(...(names.length ? names : [null]).map((n) => {
+    if (!n) return el('span', { className: 'muted', style: 'font-size:12px', textContent: 'Nobody yet — every Teams 1:1 gets a draft only.' });
+    const x = el('button', { type: 'button', textContent: '×', title: `Remove ${n}`, style: 'border:0;background:none;padding:0 0 0 6px;cursor:pointer;color:inherit' });
+    x.onclick = () => postJson('/api/settings/teams-autoreply', { names: names.filter((y) => y !== n) }).then(refresh);
+    return el('span', { className: 'tag hot' }, n, x);
+  }));
+}
+if (has('autoReplyAdd')) {
+  $('autoReplyAdd').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('autoReplyName').value.trim();
+    if (!name) return;
+    try {
+      await postJson('/api/settings/teams-autoreply', { names: [...(last?.sources?.teams?.autoReply ?? []), name] });
+      $('autoReplyName').value = '';
+      $('autoReplyMsg').textContent = `${name} added — their 1:1 messages may now be answered automatically.`;
+      await refresh(true);
+    } catch (err) { $('autoReplyMsg').textContent = err.message; }
+  };
+}
+
 function renderSources(s) {
   renderPipeline(s);
+  renderTeams(s.teams);
   // Adding by id needs a working Azure DevOps connection.
   if (has('addItem') && $('addForm').hidden) $('addItem').hidden = !(s.ado?.enabled && !s.ado?.error);
   renderSkipped(s.whatsapp?.skipped ?? []);
@@ -289,6 +420,7 @@ function renderSources(s) {
     const alerts = [];
     if (last?.code?.stale) alerts.push(['warn', `The agents server is running older code (${last.code.running}; on disk: ${last.code.current}). Restart it to get the latest pages and fixes: Ctrl+C, then bun run agents.`]);
     if (s.ado?.error) alerts.push(['bad', `Azure DevOps could not start: ${s.ado.error}. Run az login, then restart the agents.`]);
+    if (s.teams?.enabled && s.teams.access && !s.teams.access.ok) alerts.push(['warn', `Teams: ${s.teams.access.reason}.`]);
     const st = wa.link?.state;
     if (wa.enabled && st && !['connected', 'starting', 'connecting'].includes(st)) alerts.push(['warn', `WhatsApp: ${(LINK[st] ?? [, st])[1]}.`, '/whatsapp']);
     $('alerts').replaceChildren(...alerts.map(([tone, text, href]) => el('div', { className: `alert ${tone}` }, text, href ? el('a', { href, textContent: 'Fix →' }) : null)));
@@ -317,27 +449,27 @@ function renderPipeline(s) {
 
 const HOT = new Set(['to-investigate', 'needs-reply', 'new-comment', 'draft-ready', 'team-replied']);
 // The title already says the work item type and chat.
-const HIDE = (l) => ['bug', 'task', 'story', 'issue', 'feature', 'epic', 'whatsapp', 'assigned'].includes(l) || l.startsWith('wa-') || l.startsWith('ado-');
+const HIDE = (l) => ['bug', 'task', 'story', 'issue', 'feature', 'epic', 'whatsapp', 'teams', 'assigned'].includes(l) || l.startsWith('wa-') || l.startsWith('ado-') || l.startsWith('teams-');
 
 function renderTasks(all) {
   if (!has('tasks')) return;
   // Investigator page: bugs not yet investigated; other pages: every agent task.
-  const tasks = VIEW === 'investigator' ? all.filter((t) => t.bugId && t.labels.includes('bug') && !t.investigation) : all;
-  if (VIEW === 'investigator') $('tasksTitle').firstChild.textContent = 'Bugs to investigate ';
+  const tasks = VIEW === 'investigator' ? all.filter((t) => t.invId && !t.investigation) : all;
+  if (VIEW === 'investigator') $('tasksTitle').firstChild.textContent = 'Ready to investigate ';
   $('taskCount').textContent = tasks.length ? `(${tasks.length})` : '';
   $('tasksEmpty').hidden = tasks.length > 0;
   $('tasksEmpty').textContent = VIEW === 'investigator' ? 'No bugs waiting for an investigation.' : 'No open tasks from the agents.';
   $('tasks').replaceChildren(...tasks.flatMap((t) => [el('tr', {},
     el('td', {}, t.link ? el('a', { href: t.link, target: '_blank', rel: 'noopener', textContent: t.title }) : t.title, el('div', { className: 'muted', textContent: `#${t.id} · P${t.priority}${t.status && t.status !== 'todo' ? ` · ${t.status}` : ''}` }), t.investigation ? investigationPill(t.investigation) : null, t.bugId ? bugNotes(t) : null, t.draft ? draftBox(t) : null),
-    el('td', {}, el('span', { className: `pill ${t.source === 'whatsapp' ? 'ok' : 'info'}`, textContent: t.source === 'whatsapp' ? 'WhatsApp' : 'Azure DevOps' })),
+    el('td', {}, el('span', { className: `pill ${t.source === 'whatsapp' ? 'ok' : t.source === 'teams' ? 'warn' : 'info'}`, textContent: { whatsapp: 'WhatsApp', teams: 'Teams' }[t.source] ?? 'Azure DevOps' })),
     el('td', {}, el('div', { className: 'tags' }, ...t.labels.filter((l) => !HIDE(l)).sort((a, b) => HOT.has(b) - HOT.has(a)).map((l) => el('span', { className: `tag${HOT.has(l) ? ' hot' : ''}`, textContent: l })))),
     el('td', { className: 'when', textContent: ago(t.createdAt) }),
     el('td', {}, taskActions(t)),
-  ), reportOpen === t.bugId && t.investigation ? reportRow(t) : null].filter(Boolean)));
+  ), investigateFormFor === t.id ? investigateRow(t) : null, reportOpen === t.invId && t.investigation ? reportRow(t) : null].filter(Boolean)));
 }
 
-async function act(id, action) {
-  const res = await fetch(`/api/tasks/${id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+async function act(id, action, body = {}) {
+  const res = await fetch(`/api/tasks/${id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error(await res.text());
   await refresh();
 }
@@ -363,15 +495,116 @@ function actionButton(label, run, needsConfirm = false) {
 function taskActions(t) {
   const inv = t.investigation;
   return el('div', { className: 'actions' },
-    t.bugId && t.labels.includes('bug') && last?.investigatorOn && !inv ? actionButton('Investigate', () => postJson(`/api/bugs/${t.bugId}/investigate`).then(refresh)) : null,
-    inv ? actionButton('Terminal', () => postJson(`/api/bugs/${t.bugId}/terminal`)) : null,
-    inv?.reportVersion ? actionButton(reportOpen === t.bugId ? 'Hide report' : 'Report', () => toggleReport(t.bugId)) : null,
+    t.invId && last?.investigatorOn && !inv ? actionButton('Send to Investigator', () => sendToInvestigator(t)) : null,
+    inv ? actionButton('Terminal', () => postJson(`/api/bugs/${t.invId}/terminal`)) : null,
+    inv?.reportVersion ? actionButton(reportOpen === t.invId ? 'Hide report' : 'Report', () => toggleReport(t.invId)) : null,
     t.bugId ? actionButton('Add note', () => openNoteForm(t)) : null,
     t.labels.includes('needs-reply') ? actionButton('Replied', () => act(t.id, 'replied')) : null,
     t.labels.includes('new-comment') ? actionButton('Mark read', () => act(t.id, 'read')) : null,
     t.bugId ? actionButton('Ignore', () => act(t.id, 'ignore'), true) : null,
-    actionButton('Done', () => act(t.id, 'done'), t.donePlan ? `Confirm → ${t.donePlan} in Azure DevOps` : true),
+    confirmButton('Done', t.donePlan, (updateAdo) => act(t.id, 'done', { updateAdo })),
   );
+}
+
+// ── Send a task to the Investigator ─────────────────────────────────────
+let investigateFormFor = null; // task id whose "what to look into" form is open
+
+let repoChoices = null; // every git clone under the repos root, loaded once for the picker
+const investigatePick = new Set(); // services ticked in the open form
+let refChoices = []; // the reference library, reloaded each time the form opens
+const refPick = new Set(); // references ticked in the open form
+
+async function sendToInvestigator(t) {
+  investigateFormFor = t.id; // always ask: which services (optional), and for a chat task what to look into
+  investigatePick.clear();
+  refPick.clear();
+  try { refChoices = (await (await fetch('/api/references', { cache: 'no-store' })).json()).references ?? []; } catch { refChoices = []; }
+  if (!repoChoices) {
+    try { repoChoices = (await (await fetch('/api/agents/investigator/settings', { cache: 'no-store' })).json()).repos ?? []; } catch { repoChoices = []; }
+  }
+  render(last, true);
+}
+
+/** Tick the services to check for this one task; none ticked = the Settings pick. */
+function servicePicker() {
+  const search = el('input', { type: 'search', placeholder: 'Filter services' });
+  const count = el('span', { className: 'muted' });
+  const listBox = el('div', { className: 'repo-list', style: 'max-height:200px' });
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    count.textContent = investigatePick.size ? `${investigatePick.size} picked — it checks these first: ${[...investigatePick].join(', ')}` : 'None picked — it uses the repos from Settings';
+    listBox.replaceChildren(...(repoChoices ?? []).filter((r) => !q || r.name.toLowerCase().includes(q) || investigatePick.has(r.name)).map((r) => {
+      const cb = el('input', { type: 'checkbox', checked: investigatePick.has(r.name) });
+      cb.onchange = () => { cb.checked ? investigatePick.add(r.name) : investigatePick.delete(r.name); draw(); };
+      return el('label', {}, cb, el('span', { textContent: r.name }));
+    }));
+  };
+  search.oninput = draw;
+  draw();
+  return el('div', {}, el('div', { className: 'toolbar' }, el('strong', { style: 'font-size:13px', textContent: 'Services to check (optional)' }), search, count), listBox);
+}
+
+/** Tick reference documents (ONDC specs, API docs…) the Investigator should read first. */
+function referencePicker() {
+  if (!refChoices.length) return el('span', { className: 'muted', style: 'font-size:12px' }, 'No reference documents yet — add specs and docs on the ', el('a', { href: '/references', textContent: 'References' }), ' page.');
+  const count = el('span', { className: 'muted' });
+  const listBox = el('div', { className: 'repo-list', style: 'max-height:160px' });
+  const draw = () => {
+    count.textContent = refPick.size ? `${refPick.size} attached — it reads these first` : 'None ticked — it still sees the list and reads what matches';
+    listBox.replaceChildren(...refChoices.map((r) => {
+      const cb = el('input', { type: 'checkbox', checked: refPick.has(r.id) });
+      cb.onchange = () => { cb.checked ? refPick.add(r.id) : refPick.delete(r.id); draw(); };
+      return el('label', {}, cb, el('span', { textContent: r.title }), el('span', { className: 'meta', textContent: r.note ?? '' }));
+    }));
+  };
+  draw();
+  return el('div', {}, el('div', { className: 'toolbar' }, el('strong', { style: 'font-size:13px', textContent: 'Reference documents (optional)' }), count), listBox);
+}
+
+function investigateRow(t) {
+  const chat = !(t.invId > 0);
+  const box = el('textarea', { placeholder: chat ? 'What should the Investigator look into? e.g. "Why are EB2B orders auto-rejected — the payment vs payments tag in on_confirm?"' : 'Anything to focus on? (optional) — e.g. "check the beat-day calculation in pre-order"' });
+  const msg = el('span', { className: 'muted' });
+  const go = el('button', { type: 'button', className: 'btn primary', textContent: 'Send to Investigator' });
+  const cancel = el('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
+  go.onclick = async () => {
+    if (chat && !box.value.trim()) return (msg.textContent = 'Say what to look into first.');
+    go.disabled = true;
+    try {
+      await postJson(`/api/tasks/${t.id}/investigate`, { focus: box.value.trim() || undefined, repos: [...investigatePick], references: [...refPick] });
+      window.Shell?.setUpdated(`Investigator started for ${t.title.slice(0, 40)}`, true);
+      investigateFormFor = null;
+      await refresh(true);
+    } catch (e) { go.disabled = false; msg.textContent = e.message; }
+  };
+  cancel.onclick = () => { investigateFormFor = null; render(last, true); };
+  setTimeout(() => box.focus(), 0);
+  return el('tr', {}, el('td', { colSpan: 5 }, el('div', { className: 'note-form' }, el('strong', { textContent: 'Send to Investigator' }), el('span', { className: 'muted', style: 'font-size:12px', textContent: chat ? 'The conversation on this task goes with it. It finds the cause in the code, or how to implement the change.' : 'It finds the cause in the code, or how to implement the change. Pick the services if you have an idea — it checks those first.' }), servicePicker(), referencePicker(), box, el('div', { className: 'toolbar' }, go, cancel, msg))));
+}
+
+/**
+ * A button that asks to confirm, with an opt-in "Also update Azure DevOps"
+ * tick box (unticked by default) when the action can change the work item.
+ * run(updateAdo) does the work.
+ */
+function confirmButton(label, adoChange, run) {
+  const wrap = el('span', { className: 'actions' });
+  const start = el('button', { type: 'button', textContent: label });
+  const tick = el('input', { type: 'checkbox' });
+  const ok = el('button', { type: 'button', className: 'confirm', textContent: `Confirm ${label.toLowerCase()}` });
+  const cancel = el('button', { type: 'button', textContent: 'Cancel' });
+  const confirmRow = el('span', { className: 'actions', hidden: true },
+    adoChange ? el('label', { className: 'check', style: 'font-size:12px;display:inline-flex;gap:5px;align-items:center' }, tick, `Also update Azure DevOps → ${adoChange}`) : null,
+    ok, cancel);
+  start.onclick = () => { start.hidden = true; confirmRow.hidden = false; };
+  cancel.onclick = () => { start.hidden = false; confirmRow.hidden = true; tick.checked = false; };
+  ok.onclick = async () => {
+    ok.disabled = true;
+    try { await run(adoChange ? tick.checked : false); }
+    catch (e) { ok.disabled = false; ok.textContent = 'Failed — hover for why'; ok.title = e.message; }
+  };
+  wrap.append(start, confirmRow);
+  return wrap;
 }
 
 async function postJson(path, body = {}) {
@@ -422,29 +655,44 @@ function openNoteForm(t) {
   render(last, true);
 }
 
-// ── Drafted WhatsApp replies (never sent — you send them) ───────────────
+// ── Drafted replies (WhatsApp: never sent by us; Teams: sent when you press Send) ──
 let draftEditing = null; // chat whose draft is being edited; pauses task re-rendering
 
 function draftBox(t) {
   const d = t.draft;
+  const api = t.source === 'teams' ? '/api/teams/drafts' : '/api/whatsapp/drafts';
   const box = el('textarea', { value: d.text });
   box.onfocus = () => (draftEditing = t.chatJid);
-  box.onblur = () => { draftEditing = null; if (box.value !== d.text) postJson('/api/whatsapp/drafts/edit', { chatJid: t.chatJid, text: box.value }).catch(() => {}); };
+  box.onblur = () => { draftEditing = null; if (box.value !== d.text) postJson(`${api}/edit`, { chatJid: t.chatJid, text: box.value }).catch(() => {}); };
   const msg = el('span', { className: 'muted' });
   const copy = el('button', { type: 'button', className: 'btn', textContent: 'Copy' });
-  copy.onclick = async () => { await navigator.clipboard.writeText(box.value); msg.textContent = 'Copied — paste it in WhatsApp.'; };
-  const open = t.phone ? el('a', { className: 'btn primary', href: `whatsapp://send?phone=${t.phone}&text=${encodeURIComponent(box.value)}`, textContent: 'Open in WhatsApp' }) : null;
+  copy.onclick = async () => { await navigator.clipboard.writeText(box.value); msg.textContent = `Copied — paste it in ${t.source === 'teams' ? 'Teams' : 'WhatsApp'}.`; };
+  const open = t.teamsLink ? el('a', { className: 'btn primary', href: t.teamsLink, target: '_blank', rel: 'noopener', textContent: 'Open in Teams' }) : t.phone ? el('a', { className: 'btn primary', href: `whatsapp://send?phone=${t.phone}&text=${encodeURIComponent(box.value)}`, textContent: 'Open in WhatsApp' }) : null;
   if (open) open.onmouseenter = () => (open.href = `whatsapp://send?phone=${t.phone}&text=${encodeURIComponent(box.value)}`);
   return el('div', { className: 'draft' },
-    el('span', { className: 'label', textContent: 'Drafted reply — not sent' }),
+    el('span', { className: 'label', textContent: t.source === 'teams' ? 'Drafted reply — not sent until you press Send' : 'Drafted reply — not sent' }),
+    d.recent?.length ? el('div', { className: 'muted', style: 'font-size:12px;margin:2px 0 6px' }, ...d.recent.map((m) => el('div', {}, el('b', { textContent: `${m.from}: ` }), m.text))) : null,
     box,
     d.note ? el('span', { className: 'note', textContent: `Check before sending: ${d.note}` }) : null,
     el('div', { className: 'toolbar' },
       open,
       copy,
-      actionButton('Regenerate', async () => { msg.textContent = 'Drafting…'; await postJson('/api/whatsapp/drafts/regenerate', { chatJid: t.chatJid }); msg.textContent = ''; await refresh(true); }),
-      actionButton('Discard draft', async () => { await postJson('/api/whatsapp/drafts/discard', { chatJid: t.chatJid }); await refresh(true); }),
+      t.source === 'teams' ? actionButton('Send', async () => { msg.textContent = 'Sending…'; try { await postJson(`${api}/send`, { chatJid: t.chatJid, text: box.value }); } finally { msg.textContent = ''; } await refresh(true); }, 'Confirm send') : null,
+      t.source === 'whatsapp' ? actionButton('Regenerate', async () => { msg.textContent = 'Drafting…'; await postJson(`${api}/regenerate`, { chatJid: t.chatJid }); msg.textContent = ''; await refresh(true); }) : null,
+      actionButton('Discard draft', async () => { await postJson(`${api}/discard`, { chatJid: t.chatJid }); await refresh(true); }),
       msg));
+}
+
+// ── Teams replies to send (drafts only — no task) ───────────────────────
+function renderTeamsDrafts(items) {
+  if (!has('teamsDraftsCard')) return;
+  $('teamsDraftsCard').hidden = items.length === 0;
+  $('teamsDraftCount').textContent = items.length ? `(${items.length})` : '';
+  $('teamsDrafts').replaceChildren(...items.map((t) => el('div', { style: 'margin-top:14px' },
+    el('div', { className: 'row' },
+      el('a', { href: t.teamsLink, target: '_blank', rel: 'noopener', textContent: t.draft.chatName }),
+      el('span', { className: 'muted', textContent: ago(t.draft.at) })),
+    draftBox(t))));
 }
 
 // ── Ignored bugs ────────────────────────────────────────────────────────
@@ -460,6 +708,9 @@ function renderIgnored(items) {
 }
 
 // ── Investigator ────────────────────────────────────────────────────────
+/** "Bug 21524" style label; chat tasks are investigated under minus their task id. */
+const subjectLabel = (id, title) => (id < 0 ? `Task #${-id}` : `#${id}`);
+const linkOr = (href, text) => (href ? el('a', { href, target: '_blank', rel: 'noopener', textContent: text }) : el('b', { textContent: text }));
 const INV = {
   running: ['warn', 'Investigating…'],
   'report-ready': ['info', 'Report ready'],
@@ -492,7 +743,18 @@ async function loadReport(bugId) {
 const list = (items) => (items?.length ? el('ul', {}, ...items.map((x) => el('li', { textContent: x }))) : el('p', { className: 'muted', textContent: 'None.' }));
 const para = (text) => el('p', { textContent: text || '—' });
 
-const VERDICT_TONE = { bug: 'bad', 'works-as-designed': 'ok', 'requirement-gap': 'warn', 'cannot-reproduce': 'warn', 'needs-info': 'warn' };
+/**
+ * Collapsible sections inside re-rendered rows (the page redraws every few
+ * seconds): remember which ones are open so a refresh doesn't close them.
+ */
+const openSections = new Set();
+function keptDetails(key, props, summary, ...children) {
+  const d = el('details', { ...props, open: openSections.has(key) }, el('summary', { textContent: summary }), ...children);
+  d.addEventListener('toggle', () => (d.open ? openSections.add(key) : openSections.delete(key)));
+  return d;
+}
+
+const VERDICT_TONE = { bug: 'bad', plan: 'info', 'works-as-designed': 'ok', 'requirement-gap': 'warn', 'cannot-reproduce': 'warn', 'needs-info': 'warn' };
 
 /** Decision first (verdict, summary, the fix); evidence folded away. */
 function reportView({ report: j, reviews = [] }) {
@@ -501,37 +763,40 @@ function reportView({ report: j, reviews = [] }) {
   return el('div', {},
     el('div', { className: 'toolbar' },
       el('span', { className: `pill ${VERDICT_TONE[j.verdict] ?? 'idle'}`, textContent: j.verdict }),
-      el('span', { className: 'pill idle', textContent: `confidence ${j.confidence}` }),
-      el('span', { className: 'pill idle', textContent: `in requirement: ${j.requirement?.covered}` }),
-      el('span', { className: 'muted', textContent: `v${j.version} · ${ago(j.createdAt)}` })),
+      el('span', { className: 'pill idle', textContent: `${j.confidence} confidence` })),
     el('p', { className: 'lead', textContent: j.summary }),
-    el('h3', { textContent: 'Fix' }), para(j.fix?.approach),
-    ...(j.fix?.changes ?? []).map((c) => el('div', { className: 'change' },
-      el('div', { className: 'path', textContent: `${c.repo}/${c.path}` }),
-      el('div', { className: 'ba' }, el('pre', { className: 'before', textContent: c.before ?? '' }), el('pre', { className: 'after', textContent: c.after ?? '' })))),
+    el('h3', { textContent: 'What to do' }), para(j.fix?.approach),
+    j.services?.length ? el('h3', { textContent: 'Services' }) : null,
+    j.services?.length ? el('ul', { className: 'services' }, ...j.services.map((s) => el('li', {}, el('b', { textContent: s.service }), document.createTextNode(` — ${s.change}`)))) : null,
+    j.related?.length ? el('h3', { textContent: 'Depends on / related' }) : null,
+    j.related?.length ? el('ul', { className: 'services' }, ...j.related.map((x) => el('li', {}, linkOr(last?.adoBase ? `${last.adoBase}${x.id}` : undefined, `#${x.id}`), document.createTextNode(` — ${x.how}`)))) : null,
     j.openQuestions?.length ? el('h3', { textContent: 'Open questions' }) : null,
     j.openQuestions?.length ? list(j.openQuestions) : null,
-    el('details', { style: 'margin-top:10px' },
-      el('summary', { textContent: 'Evidence' }),
-      el('h3', { textContent: 'Requirement' }), para(j.requirement?.note),
-      el('h3', { textContent: 'Root cause' }), para(j.rootCause),
-      el('h3', { textContent: 'Files' }),
-      j.files?.length ? el('ul', {}, ...j.files.map((f) => el('li', {}, el('code', { textContent: `${f.repo}/${f.path}${f.lines ? `:${f.lines}` : ''}` })))) : para(''),
-      el('h3', { textContent: 'How to test' }), list(j.tests)),
-    reviewLines.length ? el('details', {}, el('summary', { textContent: `Your reviews (${reviewLines.length})` }), el('ul', {}, ...reviewLines)) : null,
+    keptDetails(`evidence:${j.bugId}`, { style: 'margin-top:10px' }, 'Why — evidence',
+      el('h3', { textContent: `Requirement (${j.requirement?.covered})` }), para(j.requirement?.note),
+      el('h3', { textContent: j.verdict === 'plan' ? 'What exists today' : 'Root cause' }), para(j.rootCause),
+      el('h3', { textContent: 'How to test' }), list(j.tests),
+      // Reports saved before the services-only format had files and code.
+      j.files?.length ? el('h3', { textContent: 'Files (older report)' }) : null,
+      j.files?.length ? el('ul', {}, ...j.files.map((f) => el('li', {}, el('code', { textContent: `${f.repo}/${f.path}${f.lines ? `:${f.lines}` : ''}` })))) : null,
+      ...(j.fix?.changes ?? []).map((c) => el('div', { className: 'change' },
+        el('div', { className: 'path', textContent: `${c.repo}/${c.path}` }),
+        el('div', { className: 'ba' }, el('pre', { className: 'before', textContent: c.before ?? '' }), el('pre', { className: 'after', textContent: c.after ?? '' }))))),
+    reviewLines.length ? keptDetails(`reviews:${j.bugId}`, {}, `Your reviews (${reviewLines.length})`, el('ul', {}, ...reviewLines)) : null,
   );
 }
 
 let feedbackBox = null;
 
 function reportRow(t) {
-  const inv = (last.investigations ?? []).find((i) => i.bugId === t.bugId) ?? t.investigation;
-  const r = reports[t.bugId]?.data ?? {};
-  feedbackBox = el('textarea', { placeholder: 'What should change? Rough is fine — it goes to the Investigator in its terminal.' });
+  const id = t.invId ?? t.bugId;
+  const inv = (last.investigations ?? []).find((i) => i.bugId === id) ?? t.investigation;
+  const r = reports[id]?.data ?? {};
+  feedbackBox = el('textarea', { placeholder: 'What should change? Rough is fine — it goes straight into the Investigator’s conversation.' });
   const msg = el('span', { className: 'muted' });
   const review = (decision) => async () => {
     try {
-      await postJson(`/api/bugs/${t.bugId}/review`, { decision, feedback: feedbackBox.value });
+      await postJson(`/api/bugs/${id}/review`, { decision, feedback: feedbackBox.value });
       feedbackBox.value = '';
       await refresh(true);
     } catch (e) {
@@ -539,40 +804,151 @@ function reportRow(t) {
     }
   };
   const decided = inv.status === 'approved' || inv.status === 'rejected';
-  if (!r.report) return el('tr', {}, el('td', { colSpan: 5 }, el('div', { className: 'report' }, reportView(r))));
-  return el('tr', {}, el('td', { colSpan: 5 }, el('div', { className: 'report' },
+  return el('tr', {}, el('td', { colSpan: 5 }, reportAndChat(id, r, inv, review, msg, decided)));
+}
+
+/** The conversation with the Investigator, with the report (and your review) as the panel on the right. */
+function reportAndChat(id, r, inv, review, msg, decided) {
+  const side = !r.report ? el('div', { className: 'report side' }, el('div', { className: 'side-head' }, el('strong', { textContent: 'Report' })), reportView(r)) : el('div', { className: 'report side' },
+    el('div', { className: 'side-head' }, el('strong', { textContent: 'Report' }), el('span', { className: 'muted', textContent: `v${r.report.version} · ${ago(r.report.createdAt)}` })),
     reportView(r),
     el('div', { className: 'review' },
       el('strong', { textContent: decided ? `You ${inv.status} this report — you can still revise it:` : 'Your review' }),
       feedbackBox,
       el('div', { className: 'toolbar' },
-        inv.status === 'approved' && last.developerOn && !(last.developments ?? []).some((d) => d.bugId === t.bugId && d.status !== 'discarded')
-          ? actionButton('Start developer', () => startDeveloper(t.bugId), 'Confirm → start (Azure DevOps: Active / In Development)')
+        inv.status === 'approved' && last.developerOn && !(last.developments ?? []).some((d) => d.bugId === id && d.status !== 'discarded')
+          ? confirmButton('Start developer', id > 0 ? 'Active / In Development' : undefined, (updateAdo) => startDeveloper(id, updateAdo))
           : null,
         actionButton('Request changes', review('changes')),
         decided ? null : actionButton('Approve', review('approve'), true),
         decided ? null : actionButton('Reject', review('reject'), true),
-        msg)))));
+        msg)));
+  return el('div', { className: 'duo' }, chatPanel(id, 'investigator'), side);
 }
 
-function renderInvestigations(items) {
+// ── Conversation with an agent session (ChatGPT-style) ──────────────────
+// Reads the session's Claude Code transcript; what you send is typed into its
+// iTerm session (or resumes it). Polls on its own, so the page's redraw rules
+// don't touch it; your unsent text survives a redraw.
+const chatDrafts = {};
+/** Claude's replies: ``` blocks, `code` and **bold** — built as nodes, never HTML. */
+function richMessage(text) {
+  const out = [];
+  text.split(/```[\w-]*\n?/).forEach((part, i) => {
+    if (i % 2) { out.push(el('pre', { textContent: part.replace(/\n$/, '') })); return; }
+    for (const piece of part.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)) {
+      if (!piece) continue;
+      if (piece.startsWith('`') && piece.endsWith('`') && piece.length > 2) out.push(el('code', { textContent: piece.slice(1, -1) }));
+      else if (piece.startsWith('**') && piece.endsWith('**') && piece.length > 4) out.push(el('b', { textContent: piece.slice(2, -2) }));
+      else out.push(document.createTextNode(piece));
+    }
+  });
+  return out;
+}
+function chatPanel(bugId, agent) {
+  const key = `${agent}:${bugId}`;
+  const who = agent === 'developer' ? 'Developer' : 'Investigator';
+  const log = el('div', { className: 'chat' }, el('div', { className: 'muted', textContent: 'Loading conversation…' }));
+  const box = el('textarea', { placeholder: `Message the ${who} — Enter to send, Shift+Enter for a new line` });
+  box.value = chatDrafts[key] ?? '';
+  box.dataset.chat = key;
+  box.oninput = () => { chatDrafts[key] = box.value; };
+  const state = el('span', { className: 'muted' });
+  const sendBtn = el('button', { type: 'button', className: 'btn primary', textContent: 'Send' });
+  const tab = VIEW === 'report' || agent !== 'investigator' ? null : el('a', { href: `/report?id=${bugId}`, target: '_blank', rel: 'noopener', textContent: 'Open in new tab ↗' });
+  let sig = '';
+  let pending = null; // your message until it shows up in the transcript
+  let seen = false;
+  const draw = async () => {
+    let c;
+    try { c = await (await fetch(`/api/bugs/${bugId}/conversation?agent=${agent}`, { cache: 'no-store' })).json(); } catch { return; }
+    if (!c.messages) { state.textContent = typeof c === 'string' ? c : ''; return; }
+    if (pending && c.messages.some((m) => m.from === 'you' && m.text === pending)) pending = null;
+    const s = JSON.stringify([c, pending]);
+    if (s === sig) return;
+    sig = s;
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    const bubbles = c.messages.map((m) => el('div', { className: `bubble ${m.from}` }, ...(m.from === 'you' ? [document.createTextNode(m.text)] : richMessage(m.text)), el('span', { className: 'at', textContent: m.at ? new Date(m.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '' })));
+    if (pending) bubbles.push(el('div', { className: 'bubble you', style: 'opacity:.6' }, document.createTextNode(pending), el('span', { className: 'at', textContent: 'sending…' })));
+    log.replaceChildren(...bubbles, ...[
+      c.busy || pending ? el('div', { className: 'typing', textContent: `${who} is working…` }) : null,
+      !bubbles.length ? el('div', { className: 'muted', textContent: 'No conversation yet.' }) : null,
+    ].filter(Boolean));
+    state.textContent = c.live ? 'Live in iTerm' : 'Session closed — sending a message resumes it';
+    if (nearBottom || !seen) log.scrollTop = log.scrollHeight;
+    seen = true;
+  };
+  const send = async () => {
+    const text = box.value.trim();
+    if (!text) return;
+    sendBtn.disabled = true;
+    try {
+      const r = await postJson(`/api/bugs/${bugId}/message`, { text, agent });
+      pending = text;
+      box.value = '';
+      chatDrafts[key] = '';
+      state.textContent = r.result === 'resumed' ? 'Session resumed in a new iTerm window' : 'Sent';
+      await draw();
+      log.scrollTop = log.scrollHeight;
+    } catch (e) { state.textContent = `Not sent: ${e.message}`; }
+    sendBtn.disabled = false;
+  };
+  sendBtn.onclick = send;
+  box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+  let attached = false;
+  const timer = setInterval(() => {
+    if (!log.isConnected) { if (attached) clearInterval(timer); return; }
+    attached = true;
+    draw();
+  }, 2500);
+  setTimeout(draw, 0);
+  return el('div', { className: 'chat-card' },
+    el('div', { className: 'chat-head' }, el('strong', { textContent: `Conversation with the ${who}` }), el('span', { className: 'toolbar' }, state, tab)),
+    log,
+    el('div', { className: 'composer' }, box, sendBtn));
+}
+
+/** Typing in a chat box: hold redraws that would move it. */
+const chatTyping = () => !!document.activeElement?.dataset?.chat && !!document.activeElement.value;
+
+/** Close: finished with an item — hides its investigation and development. Clean worktrees go; branches stay. */
+async function closeItem(bugId) {
+  const r = await postJson(`/api/bugs/${bugId}/close`);
+  window.Shell?.setUpdated(`${subjectLabel(bugId)} closed${r.kept?.length ? ` · kept ${r.kept.length} worktree(s) with uncommitted changes` : ''}${r.removed?.length ? ` · removed ${r.removed.length} clean worktree(s)` : ''}`, true);
+  if (reportOpen === bugId) reportOpen = null;
+  if (devOpen === bugId) devOpen = null;
+  await refresh(true);
+}
+/** Hides closed items unless the page's "Show closed" is ticked. */
+function openOrShown(items, prefix) {
+  const closed = items.filter((x) => x.closedAt).length;
+  $(`${prefix}ClosedToggle`).hidden = closed === 0;
+  $(`${prefix}ClosedLabel`).textContent = `Show closed (${closed})`;
+  return $(`${prefix}ShowClosed`).checked ? items : items.filter((x) => !x.closedAt);
+}
+['inv', 'dev'].forEach((p) => { if (has(`${p}ShowClosed`)) $(`${p}ShowClosed`).onchange = () => render(last, true); });
+
+function renderInvestigations(all) {
   if (!has('investigations')) return;
+  const items = openOrShown(all, 'inv');
   $('invCount').textContent = items.length ? `(${items.length})` : '';
   $('invEmpty').hidden = items.length > 0;
   // Just the file name; the full path (long, unbreakable) is in the tooltip.
   $('knowledgePath').textContent = last.knowledgeFile ? 'Repo knowledge: REPOS.md' : '';
   $('knowledgePath').title = last.knowledgeFile ?? '';
   $('investigations').replaceChildren(...items.flatMap((i) => {
-    const t = { bugId: i.bugId, investigation: i, title: i.title, link: i.link, labels: [] };
-    const [tone, label] = INV[i.status] ?? ['idle', i.status];
+    const t = { bugId: i.bugId, invId: i.bugId, investigation: i, title: i.title, link: i.link, labels: [] };
+    const [tone, label] = i.closedAt ? ['idle', `Closed · ${(INV[i.status] ?? [, i.status])[1]}`] : INV[i.status] ?? ['idle', i.status];
     const row = el('tr', {},
-      el('td', {}, el('a', { href: i.link, target: '_blank', rel: 'noopener', textContent: `Bug ${i.bugId}` }), el('div', { className: 'muted', textContent: i.title })),
+      el('td', {}, linkOr(i.link, subjectLabel(i.bugId)), el('div', { className: 'muted', textContent: i.title }), i.repos?.length ? el('div', { className: 'muted', style: 'font-size:11px;margin-top:2px', textContent: `Services: ${i.repos.join(', ')}` }) : null),
       el('td', {}, el('span', { className: `pill dot ${tone}`, textContent: label })),
       el('td', {}, i.report ? el('span', { className: `pill ${VERDICT_TONE[i.report.verdict] ?? 'idle'}`, textContent: `v${i.report.version} · ${i.report.verdict}` }) : el('span', { className: 'muted', textContent: '—' })),
       el('td', { className: 'when', textContent: ago(i.startedAt) }),
       el('td', {}, el('div', { className: 'actions' },
+        actionButton(reportOpen === i.bugId ? 'Hide' : i.reportVersion ? 'Report & chat' : 'Chat', () => toggleReport(i.bugId)),
+        el('a', { className: 'btn', href: `/report?id=${i.bugId}`, target: '_blank', rel: 'noopener', textContent: 'New tab ↗', style: 'padding:5px 10px;font-size:13px' }),
         actionButton('Terminal', () => postJson(`/api/bugs/${i.bugId}/terminal`)),
-        i.reportVersion ? actionButton(reportOpen === i.bugId ? 'Hide report' : 'Report', () => toggleReport(i.bugId)) : null)));
+        i.closedAt ? null : actionButton('Close', () => closeItem(i.bugId), 'Confirm close'))));
     return [row, reportOpen === i.bugId ? reportRow(t) : null].filter(Boolean);
   }));
 }
@@ -589,8 +965,8 @@ let devOpen = null;
 const devData = {};
 let devFeedback = null;
 
-async function startDeveloper(bugId) {
-  const s = await postJson(`/api/bugs/${bugId}/develop`);
+async function startDeveloper(bugId, updateAdo = false) {
+  const s = await postJson(`/api/bugs/${bugId}/develop`, { updateAdo });
   window.Shell?.setUpdated(`Developer started for bug ${bugId}${s.ado ? ` · ${s.ado}` : ''}`, true);
   if (VIEW !== 'developer') location.href = '/developer';
   else await refresh(true);
@@ -613,7 +989,7 @@ function diffView(text) {
 function devRow(d) {
   const data = devData[d.bugId] ?? {};
   const r = data.result;
-  devFeedback = el('textarea', { placeholder: 'What should change? It goes to the Developer in its terminal.' });
+  devFeedback = el('textarea', { placeholder: 'What should change? It goes straight into the Developer’s conversation.' });
   const msg = el('span', { className: 'muted' });
   const review = (decision) => async () => {
     try {
@@ -624,7 +1000,7 @@ function devRow(d) {
     } catch (e) { msg.textContent = e.message; }
   };
   const done = d.status === 'approved' || d.status === 'discarded';
-  return el('tr', {}, el('td', { colSpan: 6 }, el('div', { className: 'report' },
+  return el('tr', {}, el('td', { colSpan: 6 }, el('div', { className: d.status === 'discarded' ? '' : 'split' }, el('div', { className: 'report' },
     r ? el('p', { className: 'lead', style: 'margin-top:0', textContent: r.summary }) : el('p', { className: 'muted', textContent: 'No result saved yet — the Developer is still working.' }),
     r ? el('h3', { textContent: 'Checks' }) : null,
     r ? el('ul', {}, ...(r.tests.length ? r.tests : [{ command: 'none run', result: 'not-run' }]).map((t) => el('li', {}, el('span', { className: `pill ${t.result === 'passed' ? 'ok' : t.result === 'failed' ? 'bad' : 'idle'}`, textContent: t.result }), document.createTextNode(` ${t.command}${t.note ? ` — ${t.note}` : ''}`)))) : null,
@@ -635,7 +1011,7 @@ function devRow(d) {
       el('p', { className: 'muted', style: 'font-size:12px', textContent: `${w.missing ? 'Worktree removed: ' : 'Worktree: '}${w.path}${w.sourceDirty ? ' · your checkout had uncommitted changes that are not in this worktree' : ''}` }),
       w.missing ? null : diffView(w.diff),
     ]),
-    done ? el('p', { className: 'muted', style: 'margin-top:12px', textContent: d.status === 'approved' ? 'Approved. The changes are uncommitted in the worktree(s) above — open the folder, review, and commit them yourself.' : 'Discarded.' }) : el('div', { className: 'review' },
+    done ? el('p', { className: 'muted', style: 'margin-top:12px', textContent: d.status === 'approved' ? 'Approved. The changes are uncommitted in the worktree(s) above — open the folder, review, and commit them yourself. When you’re done, Close it: clean worktrees are removed, the branch is kept.' : 'Discarded — Close it to clear it from the list.' }) : el('div', { className: 'review' },
       el('strong', { textContent: 'Your review' }),
       devFeedback,
       el('div', { className: 'toolbar' },
@@ -643,24 +1019,26 @@ function devRow(d) {
         r ? actionButton('Approve — keep uncommitted', review('approve'), true) : null,
         actionButton('Discard', review('discard'), 'Confirm → delete worktrees + branch'),
         msg)),
-  )));
+  ), d.status === 'discarded' ? null : chatPanel(d.bugId, 'developer'))));
 }
 
-function renderDevelopments(items) {
+function renderDevelopments(all) {
   if (!has('developments')) return;
+  const items = openOrShown(all, 'dev');
   $('devCount').textContent = items.length ? `(${items.length})` : '';
   $('devEmpty').hidden = items.length > 0;
   $('developments').replaceChildren(...items.flatMap((d) => {
-    const [tone, label] = DEV[d.status] ?? ['idle', d.status];
+    const [tone, label] = d.closedAt ? ['idle', `Closed · ${(DEV[d.status] ?? [, d.status])[1]}`] : DEV[d.status] ?? ['idle', d.status];
     const row = el('tr', {},
-      el('td', {}, el('a', { href: d.link, target: '_blank', rel: 'noopener', textContent: `Bug ${d.bugId}` }), el('div', { className: 'muted', textContent: d.title })),
+      el('td', {}, linkOr(d.link, subjectLabel(d.bugId)), el('div', { className: 'muted', textContent: d.title })),
       el('td', {}, el('span', { className: `pill dot ${tone}`, textContent: label }), d.ado ? el('div', { className: 'muted', style: 'font-size:11px;margin-top:4px', textContent: d.ado }) : null),
       el('td', {}, ...d.worktrees.map((w) => el('div', {}, el('code', { textContent: w.repo }), el('div', { className: 'muted', style: 'font-size:11px', textContent: `${w.branch} ← ${w.base}` })))),
       el('td', {}, d.result ? el('span', { className: `pill ${d.result.failed ? 'bad' : 'ok'}`, textContent: `v${d.result.version} · ${d.result.files} file${d.result.files === 1 ? '' : 's'} · ${d.result.passed}✓${d.result.failed ? ` ${d.result.failed}✗` : ''}` }) : el('span', { className: 'muted', textContent: '—' })),
       el('td', { className: 'when', textContent: ago(d.startedAt) }),
       el('td', {}, el('div', { className: 'actions' },
-        d.status !== 'discarded' ? actionButton('Terminal', () => postJson(`/api/bugs/${d.bugId}/dev-terminal`)) : null,
-        actionButton(devOpen === d.bugId ? 'Hide changes' : 'Changes', async () => { devOpen = devOpen === d.bugId ? null : d.bugId; if (devOpen) await loadDev(d.bugId); render(last, true); }))));
+        d.status !== 'discarded' && !d.closedAt ? actionButton('Terminal', () => postJson(`/api/bugs/${d.bugId}/dev-terminal`)) : null,
+        actionButton(devOpen === d.bugId ? 'Hide' : 'Changes & chat', async () => { devOpen = devOpen === d.bugId ? null : d.bugId; if (devOpen) await loadDev(d.bugId); render(last, true); }),
+        d.closedAt ? null : actionButton('Close', () => closeItem(d.bugId), d.status === 'running' || d.status === 'changes-requested' ? 'Confirm — still developing' : 'Confirm close'))));
     return [row, devOpen === d.bugId ? devRow(d) : null].filter(Boolean);
   }));
 }
@@ -668,14 +1046,204 @@ function renderDevelopments(items) {
 function renderReadyToDevelop(d) {
   if (!has('readyToDevelop')) return;
   const busy = new Set((d.developments ?? []).filter((x) => x.status !== 'discarded').map((x) => x.bugId));
-  const ready = (d.investigations ?? []).filter((i) => i.status === 'approved' && !busy.has(i.bugId));
+  const ready = (d.investigations ?? []).filter((i) => i.status === 'approved' && !i.closedAt && !busy.has(i.bugId));
   $('readyEmpty').hidden = ready.length > 0;
   $('readyToDevelop').replaceChildren(...ready.map((i) => el('tr', {},
-    el('td', {}, el('a', { href: i.link, target: '_blank', rel: 'noopener', textContent: `Bug ${i.bugId}` }), el('div', { className: 'muted', textContent: i.title })),
+    el('td', {}, linkOr(i.link, subjectLabel(i.bugId)), el('div', { className: 'muted', textContent: i.title })),
     el('td', {}, i.report ? el('span', { className: `pill ${VERDICT_TONE[i.report.verdict] ?? 'idle'}`, textContent: `v${i.report.version} · ${i.report.verdict}` }) : '—'),
     el('td', { className: 'when', textContent: ago(i.updatedAt) }),
-    el('td', {}, el('div', { className: 'actions' }, d.developerOn ? actionButton('Start developer', () => startDeveloper(i.bugId), 'Confirm → start (Azure DevOps: Active / In Development)') : null)),
+    el('td', {}, el('div', { className: 'actions' }, d.developerOn ? confirmButton('Start developer', i.bugId > 0 ? 'Active / In Development' : undefined, (updateAdo) => startDeveloper(i.bugId, updateAdo)) : null)),
   )));
+}
+
+// ── Settings page: per-agent settings & prompts, one tab per agent ──────
+const SETTINGS_AGENTS = { messenger: 'Messenger', investigator: 'Investigator', developer: 'Developer' };
+let settingsAgent = (() => { const a = new URLSearchParams(location.search).get('agent'); return a in SETTINGS_AGENTS ? a : 'messenger'; })();
+function renderSettingsTabs() {
+  if (!has('settingsTabs')) return;
+  $('settingsTabs').replaceChildren(...Object.entries(SETTINGS_AGENTS).map(([k, label]) => {
+    const b = el('button', { type: 'button', ariaPressed: String(k === settingsAgent), textContent: label, role: 'tab' });
+    b.onclick = () => { settingsAgent = k; history.replaceState(null, '', `/settings?agent=${k}`); renderSettingsTabs(); renderAgentSettings(); };
+    return b;
+  }));
+}
+renderSettingsTabs();
+
+// ── Reference library (/references) ─────────────────────────────────────
+const fmtSize = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+async function renderReferences() {
+  if (!has('refList')) return;
+  let d;
+  try { d = await (await fetch('/api/references', { cache: 'no-store' })).json(); } catch { return; }
+  const refs = d.references ?? [];
+  $('refCount').textContent = `(${refs.length})`;
+  $('refIndex').textContent = d.index ? 'Index: REFERENCES.md' : '';
+  $('refIndex').title = d.index ?? '';
+  if (!refs.length) { $('refList').replaceChildren(el('div', { className: 'empty', textContent: 'Nothing yet. Add the ONDC protocol docs, partner API specs, process notes — anything the agents should know.' })); return; }
+  $('refList').replaceChildren(...[...refs].reverse().map((r) => {
+    const msg = el('span', { className: 'muted', style: 'font-size:12px' });
+    const run = (label, fn) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: async (e) => {
+      e.target.disabled = true; msg.textContent = `${label}…`;
+      try { await fn(); await renderReferences(); } catch (err) { e.target.disabled = false; msg.textContent = err.message; }
+    } });
+    const note = el('input', { type: 'text', value: r.note ?? '', placeholder: 'When to use it', style: 'font-size:13px' });
+    note.onchange = async () => { try { await postJson(`/api/references/${r.id}/update`, { note: note.value }); msg.textContent = 'Saved'; } catch (err) { msg.textContent = err.message; } };
+    const source = r.kind === 'link' ? el('a', { href: r.source, target: '_blank', rel: 'noopener', textContent: r.source }) : document.createTextNode(`File: ${r.source}`);
+    return el('div', { className: 'ref' },
+      el('div', { className: 'body' },
+        el('strong', { textContent: r.title }),
+        el('div', { className: 'meta' }, source),
+        note,
+        el('div', { className: 'meta', textContent: [r.via, fmtSize(r.bytes), r.kind === 'link' ? `read ${ago(r.fetchedAt)}` : `added ${ago(r.addedAt)}`].filter(Boolean).join(' · ') })),
+      el('div', { className: 'toolbar' },
+        r.kind === 'link' ? run('Refresh', () => postJson(`/api/references/${r.id}/refresh`)) : null,
+        actionButton('Remove', () => postJson(`/api/references/${r.id}/remove`).then(renderReferences), true),
+        msg));
+  }));
+}
+if (has('refLinkForm')) {
+  const busy = (btn, msgId, on) => { btn.disabled = on; $(msgId).textContent = on ? 'Reading…' : ''; };
+  $('refLinkForm').onsubmit = async (e) => {
+    e.preventDefault();
+    busy($('refLinkAdd'), 'refLinkMsg', true);
+    try {
+      const r = await postJson('/api/references/link', { url: $('refUrl').value, title: $('refLinkTitle').value, note: $('refLinkNote').value });
+      e.target.reset();
+      busy($('refLinkAdd'), 'refLinkMsg', false);
+      $('refLinkMsg').textContent = `Added “${r.title}” (${fmtSize(r.bytes)})`;
+      renderReferences();
+    } catch (err) { busy($('refLinkAdd'), 'refLinkMsg', false); $('refLinkMsg').textContent = err.message; }
+  };
+  $('refFileForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = $('refFile').files[0];
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { $('refFileMsg').textContent = 'Larger than 8 MB'; return; }
+    busy($('refFileAdd'), 'refFileMsg', true);
+    try {
+      const data = await new Promise((ok, fail) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1] ?? ''); rd.onerror = () => fail(rd.error); rd.readAsDataURL(f); });
+      const r = await postJson('/api/references/file', { name: f.name, data, title: $('refFileTitle').value, note: $('refFileNote').value });
+      e.target.reset();
+      busy($('refFileAdd'), 'refFileMsg', false);
+      $('refFileMsg').textContent = `Added “${r.title}”`;
+      renderReferences();
+    } catch (err) { busy($('refFileAdd'), 'refFileMsg', false); $('refFileMsg').textContent = err.message; }
+  };
+  renderReferences();
+}
+const MODE_HELP = {
+  auto: 'Auto — Claude approves safe actions itself; the deny list still applies (recommended)',
+  acceptEdits: 'Accept edits — file edits run, commands ask you',
+  default: 'Ask — every unlisted action asks you in iTerm',
+  plan: 'Plan — reads and plans only, no edits until you approve',
+};
+async function renderAgentSettings() {
+  if (!has('agentSettingsBody')) return;
+  const agent = settingsAgent;
+  let s;
+  try { s = await (await fetch(`/api/agents/${agent}/settings`, { cache: 'no-store' })).json(); } catch { return; }
+  const msg = el('span', { className: 'muted' });
+  const save = async (patch, label) => {
+    msg.textContent = 'Saving…';
+    try { await postJson(`/api/agents/${agent}/settings`, patch); msg.textContent = `${label} saved — applies to the next session`; }
+    catch (e) { msg.textContent = `Not saved: ${e.message}`; }
+  };
+  const select = (options, value, onChange) => {
+    const n = el('select', {}, ...options.map(([v, t]) => el('option', { value: v, textContent: t, selected: v === value })));
+    n.onchange = () => onChange(n.value);
+    return n;
+  };
+  const parts = [];
+  $('agentSettingsHint').textContent = `· ${s.engine === 'ollama' ? 'Ollama ' : ''}model ${s.config.model || s.defaultModel || 'default'}${s.config.permissionMode ? ` · starts in ${s.config.permissionMode}` : ''}${s.repos ? ` · ${s.config.repos.length ? `${s.config.repos.length} repos` : 'all work repos'}` : ''}`;
+
+  parts.push(el('div', { className: 'setting' }, el('b', { textContent: 'Model' }),
+    select([...s.models, ...(s.config.model && !s.models.includes(s.config.model) ? [s.config.model] : [])].map((m) => [m, m || (s.engine === 'ollama' ? `Default (${s.defaultModel})` : 'Claude Code default')]), s.config.model, (v) => save({ model: v }, 'Model')),
+    agent === 'messenger' ? el('span', { className: 'muted', textContent: s.engine === 'ollama'
+      ? `Local Ollama on this Mac — WhatsApp triage, drafts and Teams replies${s.models.length > 1 ? '' : ' · Ollama isn’t running or has no models: run `ollama serve`'}`
+      : 'Claude Code — WhatsApp triage, drafts and Teams replies' }) : null));
+
+  if (s.permissionModes) {
+    parts.push(el('div', { className: 'setting' }, el('b', { textContent: 'Start mode' }),
+      select(s.permissionModes.map((m) => [m, MODE_HELP[m] ?? m]), s.config.permissionMode, (v) => save({ permissionMode: v }, 'Start mode'))));
+  }
+
+  if (s.repos) {
+    const picked = new Set(s.config.repos);
+    const search = el('input', { type: 'search', placeholder: 'Filter repos' });
+    const count = el('span', { className: 'muted' });
+    const listBox = el('div', { className: 'repo-list' });
+    const drawRepos = () => {
+      const q = search.value.trim().toLowerCase();
+      count.textContent = picked.size ? `${picked.size} picked — the Investigator reads only these` : 'None picked — it reads every Azure DevOps work repo';
+      listBox.replaceChildren(...s.repos.filter((r) => !q || r.name.toLowerCase().includes(q)).map((r) => {
+        const cb = el('input', { type: 'checkbox', checked: picked.has(r.name) });
+        cb.onchange = () => { cb.checked ? picked.add(r.name) : picked.delete(r.name); drawRepos(); };
+        const host = (r.remote.match(/github\.com|dev\.azure\.com|visualstudio\.com|gitlab\.com|bitbucket\.org/) ?? [r.remote ? 'other' : 'no remote'])[0];
+        return el('label', {}, cb, el('span', { textContent: r.name }), el('span', { className: 'meta', textContent: host, title: r.remote }));
+      }));
+    };
+    search.oninput = drawRepos;
+    drawRepos();
+    parts.push(el('div', { className: 'panel' },
+      el('strong', { textContent: 'Repos to investigate' }),
+      el('p', { className: 'muted', style: 'margin:4px 0 0;font-size:13px', textContent: `Git clones in ${s.reposRoot}. Pick the ones the Investigator should look at — fewer repos, faster and more focused.` }),
+      el('div', { className: 'toolbar', style: 'margin-top:8px' }, search, count),
+      listBox,
+      el('div', { className: 'toolbar' },
+        el('button', { type: 'button', className: 'btn primary', textContent: 'Save repos', onclick: () => save({ repos: [...picked] }, 'Repos') }),
+        el('button', { type: 'button', className: 'btn', textContent: 'Clear', onclick: () => { picked.clear(); drawRepos(); } }))));
+  }
+
+  for (const p of s.prompts) {
+    const box = el('textarea', { spellcheck: false });
+    box.value = p.text;
+    const pmsg = el('span', { className: 'muted' });
+    const badge = el('span', { className: `pill ${p.edited ? 'info' : 'idle'}`, textContent: p.edited ? 'edited' : 'default' });
+    const saveP = async () => {
+      try { const r = await postJson(`/api/prompts/${p.name}`, { text: box.value }); badge.className = `pill ${r.edited ? 'info' : 'idle'}`; badge.textContent = r.edited ? 'edited' : 'default'; pmsg.textContent = 'Saved — used from the next run'; }
+      catch (e) { pmsg.textContent = `Not saved: ${e.message}`; }
+    };
+    const reset = async () => {
+      try { await postJson(`/api/prompts/${p.name}/reset`); pmsg.textContent = 'Back to the default'; renderAgentSettings(); }
+      catch (e) { pmsg.textContent = e.message; }
+    };
+    parts.push(el('details', { className: 'panel prompt-edit' },
+      el('summary', {}, el('strong', { textContent: `Prompt · ${p.title} ` }), badge),
+      el('p', { className: 'muted', style: 'margin:4px 0 8px;font-size:13px', textContent: p.about }),
+      box,
+      el('div', { className: 'toolbar', style: 'margin-top:8px' },
+        el('button', { type: 'button', className: 'btn primary', textContent: 'Save prompt', onclick: saveP }),
+        p.edited ? actionButton('Reset to default', reset, true) : null,
+        pmsg)));
+  }
+  parts.push(el('div', { className: 'toolbar', style: 'margin-top:10px' }, msg));
+  $('agentSettingsBody').replaceChildren(...parts);
+}
+renderAgentSettings();
+
+// ── /report?id=…: one investigation in its own tab ──────────────────────
+async function renderReportPage() {
+  if (!has('reportPage')) return;
+  const id = Number(new URLSearchParams(location.search).get('id'));
+  if (!id) { $('reportPage').replaceChildren(el('p', { className: 'muted', textContent: 'No investigation id in the link.' })); return; }
+  const inv = (last?.investigations ?? []).find((i) => i.bugId === id);
+  if (!inv) { $('reportPage').replaceChildren(el('p', { className: 'muted', textContent: `No investigation for ${subjectLabel(id)}.` })); return; }
+  document.title = `${subjectLabel(id)} · Investigation`;
+  $('pageTitle').textContent = `${subjectLabel(id)} — ${inv.title}`;
+  await loadReport(id);
+  feedbackBox = el('textarea', { placeholder: 'What should change? Rough is fine — it goes straight into the Investigator’s conversation.' });
+  const msg = el('span', { className: 'muted' });
+  const review = (decision) => async () => {
+    try { await postJson(`/api/bugs/${id}/review`, { decision, feedback: feedbackBox.value }); feedbackBox.value = ''; await refresh(true); }
+    catch (e) { msg.textContent = e.message; }
+  };
+  const [tone, label] = INV[inv.status] ?? ['idle', inv.status];
+  $('reportPage').replaceChildren(
+    el('div', { className: 'toolbar', style: 'margin-bottom:12px' },
+      el('span', { className: `pill dot ${tone}`, textContent: label }),
+      inv.link ? el('a', { href: inv.link, target: '_blank', rel: 'noopener', textContent: 'Azure DevOps ↗' }) : null,
+      actionButton('Terminal', () => postJson(`/api/bugs/${id}/terminal`))),
+    reportAndChat(id, reports[id]?.data ?? {}, inv, review, msg, inv.status === 'approved' || inv.status === 'rejected'));
 }
 
 // ── Add a work item by id ───────────────────────────────────────────────
@@ -826,7 +1394,7 @@ function renderSkipped(items) {
 }
 
 const ACTIONS = { all: 'All', created: 'Created', annotated: 'Notes', reopened: 'Reopened', done: 'Done', ignored: 'Ignored', error: 'Errors' };
-const SOURCES = { all: 'All sources', ado: 'Azure DevOps', whatsapp: 'WhatsApp', investigator: 'Investigator', developer: 'Developer', dashboard: 'You' };
+const SOURCES = { all: 'All sources', ado: 'Azure DevOps', whatsapp: 'WhatsApp', teams: 'Teams', investigator: 'Investigator', developer: 'Developer', dashboard: 'You' };
 const TONE = { created: 'ok', annotated: 'info', reopened: 'warn', done: 'ok', ignored: 'idle', error: 'bad' };
 let filter = { source: 'all' };
 let last;
@@ -872,19 +1440,31 @@ if (has('activitySearch')) {
   searchActivity();
 }
 
+/** What was last drawn (everything but the clock): an unchanged refresh touches nothing. */
+let drawnSignature = '';
+
 function render(d, force = false) {
   if (!d) return;
   last = d;
+  const signature = JSON.stringify({ ...d, now: undefined });
+  if (!force && signature === drawnSignature) {
+    // Nothing changed: leave open sections, typed text, Confirm buttons and scroll positions alone.
+    window.Shell?.setUpdated(`Updated ${new Date(d.now).toLocaleTimeString()}`);
+    return;
+  }
+  drawnSignature = signature;
   renderSources(d.sources);
   // Don't wipe a note or review being typed; the next refresh after closing catches up.
-  const typing = noteFormFor !== null || draftEditing !== null || (feedbackBox && reportOpen && (feedbackBox.value || document.activeElement === feedbackBox));
+  const typing = noteFormFor !== null || draftEditing !== null || investigateFormFor !== null || (feedbackBox && reportOpen && (feedbackBox.value || document.activeElement === feedbackBox));
   const typingDev = devFeedback && devOpen && (devFeedback.value || document.activeElement === devFeedback);
-  if (force || !(typing || typingDev)) {
+  if (force || !(typing || typingDev || chatTyping())) {
     renderTasks(d.tasks);
+    renderTeamsDrafts(d.teamsDrafts ?? []);
     renderInvestigations(d.investigations ?? []);
     renderDevelopments(d.developments ?? []);
     renderReadyToDevelop(d);
   }
+  if (VIEW === 'report' && (force || !(typing || chatTyping()))) renderReportPage();
   renderIgnored(d.ignoredBugs ?? []);
   window.Shell?.setUpdated(`Updated ${new Date(d.now).toLocaleTimeString()}`);
 }

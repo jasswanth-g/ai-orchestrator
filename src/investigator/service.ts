@@ -1,14 +1,18 @@
+import type { Reference, References } from './references.ts';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { AdoClient } from '../ado/client.ts';
-import type { BugNotes } from '../agents-settings.ts';
+import type { Prompts } from '../agents-prompts.ts';
+import type { AgentConfigs, BugNotes } from '../agents-settings.ts';
 import type { ActivityLog } from '../events/activity.ts';
 import type { ReportBody, ReportsDb } from '../store/reports.ts';
 import type { Store } from '../store/store.ts';
-import { buildBrief } from './brief.ts';
+import { buildBrief, buildChatBrief } from './brief.ts';
+import { chatTaskId, isChat, subjectName, subjectSlug } from './subject.ts';
 import * as iterm from './iterm.ts';
-import { repoIndexSeed, workRepos } from './repos.ts';
+import { allRepos, chosenRepos, repoEntry, repoIndexSeed, type WorkRepo } from './repos.ts';
+import { type Conversation, readConversation } from './transcript.ts';
 import { type Investigation, Investigations, type InvestigationStatus, type Review } from './state.ts';
 
 /**
@@ -78,6 +82,14 @@ export class Investigator {
       ado: AdoClient;
       /** iTerm by default; swapped out in tests. */
       terminal?: Terminal;
+      /** Dashboard settings (model, picked repos); read on every start. */
+      config?: () => AgentConfigs['investigator'];
+      /** Editable prompts; the repo's prompts/investigator.md when unset. */
+      prompts?: Prompts;
+      /** Claude Code's transcripts folder (tests). */
+      projectsDir?: string;
+      /** Reference documents (ONDC specs, API docs…) the session may read. */
+      references?: References;
     },
   ) {
     this.term = o.terminal ?? iterm;
@@ -86,18 +98,45 @@ export class Investigator {
     this.knowledgeFile = join(o.stateDir, 'investigator', 'REPOS.md');
   }
 
-  workspace = (bugId: number) => join(this.root, `bug-${bugId}`);
-  bugUrl = (bugId: number) => this.o.ado.bugUrl(bugId);
+  workspace = (bugId: number) => join(this.root, subjectSlug(bugId));
+  /** ADO link, or undefined for a chat task. */
+  bugUrl = (bugId: number): string | undefined => (isChat(bugId) ? undefined : this.o.ado.bugUrl(bugId));
 
-  /** REPOS.md is seeded once; after that the Investigator and the developer own it. */
-  private ensureKnowledge(): void {
-    if (existsSync(this.knowledgeFile)) return;
-    mkdirSync(dirname(this.knowledgeFile), { recursive: true });
-    writeFileSync(this.knowledgeFile, repoIndexSeed(workRepos(this.o.reposRoot, this.o.repoRemote)));
+  private config = () => this.o.config?.() ?? { model: '', repos: [] };
+  /** The repos picked on the Investigator page, else every work repo. */
+  repos = (): WorkRepo[] => chosenRepos(this.o.reposRoot, this.o.repoRemote, this.config().repos);
+
+  /** Repos picked for one task, by name; unknown names are an error (a typo shouldn't silently widen the search). */
+  private taskRepos(names: string[] = []): WorkRepo[] {
+    const wanted = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+    if (!wanted.length) return [];
+    const all = allRepos(this.o.reposRoot);
+    const unknown = wanted.filter((n) => !all.some((r) => r.name === n));
+    if (unknown.length) throw new Error(`no repo named ${unknown.join(', ')} under ${this.o.reposRoot}`);
+    return all.filter((r) => wanted.includes(r.name));
   }
 
-  private writeSettings(ws: string): string {
+  /**
+   * REPOS.md is seeded once; after that the Investigator and the developer own
+   * it. A repo picked later gets its entry appended; nothing is ever removed.
+   */
+  private ensureKnowledge(repos: WorkRepo[]): void {
+    if (!existsSync(this.knowledgeFile)) {
+      mkdirSync(dirname(this.knowledgeFile), { recursive: true });
+      writeFileSync(this.knowledgeFile, repoIndexSeed(repos));
+      return;
+    }
+    const text = readFileSync(this.knowledgeFile, 'utf8');
+    const missing = repos.filter((r) => !text.includes(`## ${r.name}\n`));
+    if (missing.length) appendFileSync(this.knowledgeFile, `\n${missing.map(repoEntry).join('\n')}`);
+  }
+
+  private writeSettings(ws: string, taskRepos: string[] = []): string {
     const knowledgeDir = dirname(this.knowledgeFile);
+    // Picked repos: read only those. Nothing picked: the whole repos folder, as before.
+    // Services picked for this task are always readable (they're where it starts).
+    const base = this.config().repos.length ? this.repos().map((r) => r.path) : [this.o.reposRoot];
+    const readable = [...new Set([...base, ...(base.includes(this.o.reposRoot) ? [] : this.taskRepos(taskRepos).map((r) => r.path))])];
     // Only `git <subcommand> *`: a wildcard before the subcommand (`git -C * log *`) would
     // also approve `git -c …` / `--exec-path`, which can run arbitrary commands.
     const gitReadOnly = ['log', 'show', 'blame', 'diff', 'grep', 'ls-files'].map((c) => `Bash(git ${c} *)`);
@@ -107,10 +146,11 @@ export class Investigator {
       permissions: {
         defaultMode: 'dontAsk',
         allow: [
-          `Read(${rulePath(this.o.reposRoot)}/**)`,
+          ...readable.map((p) => `Read(${rulePath(p)}/**)`),
           `Read(${rulePath(ws)}/**)`,
           `Read(${rulePath(knowledgeDir)}/**)`,
           `Edit(${rulePath(knowledgeDir)}/**)`,
+          // The reference library is in the knowledge folder: readable, never edited by the session.
           ...REPORT_TOOLS,
           'Grep',
           'Glob',
@@ -122,7 +162,7 @@ export class Investigator {
         ],
         // No MCP deny here: deny beats allow, and the report tools must stay usable.
         // --strict-mcp-config + mcp.json make the reports-only server the only MCP server.
-        deny: [`Edit(${rulePath(this.o.reposRoot)}/**)`, `Edit(${rulePath(ws)}/**)`, 'Bash(git * --output*)', 'WebFetch', 'WebSearch'],
+        deny: [...(this.o.references ? [`Edit(${rulePath(this.o.references.dir)}/**)`] : []), `Edit(${rulePath(this.o.reposRoot)}/**)`, `Edit(${rulePath(ws)}/**)`, 'Bash(git * --output*)', 'WebFetch', 'WebSearch'],
       },
     };
     const file = join(ws, 'settings.json');
@@ -141,12 +181,14 @@ export class Investigator {
   private command(ws: string, inv: Investigation, mode: 'new' | 'resume', prompt?: string): string {
     const flags = [
       mode === 'new' ? `--session-id ${inv.sessionId}` : `--resume ${inv.sessionId}`,
-      `--name ${sh(`Bug ${inv.bugId}`)}`,
+      `--name ${sh(subjectName(inv.bugId, 'Item'))}`,
       `--settings ${sh(join(ws, 'settings.json'))}`,
-      `--append-system-prompt-file ${sh(PROMPT_FILE)}`,
+      `--append-system-prompt-file ${sh(this.o.prompts?.file('investigator') ?? PROMPT_FILE)}`,
       `--strict-mcp-config --mcp-config ${sh(join(ws, 'mcp.json'))}`,
       `--add-dir ${sh(this.o.reposRoot)} ${sh(dirname(this.knowledgeFile))}`,
     ];
+    const model = this.config().model;
+    if (model) flags.push(`--model ${sh(model)}`);
     return `cd ${sh(ws)} && claude ${prompt ? `${sh(prompt)} ` : ''}${flags.join(' ')}`;
   }
 
@@ -154,13 +196,13 @@ export class Investigator {
   private launch(inv: Investigation, mode: 'new' | 'resume', prompt?: string): string {
     const ws = this.workspace(inv.bugId);
     const script = join(ws, mode === 'new' ? 'run.sh' : 'resume.sh');
-    writeFileSync(script, `#!/bin/zsh\n# Bug ${inv.bugId}: ${inv.title.replace(/\n/g, ' ')}\n${this.command(ws, inv, mode, prompt)}\n`);
+    writeFileSync(script, `#!/bin/zsh\n# ${subjectName(inv.bugId, 'Item')}: ${inv.title.replace(/\n/g, ' ')}\n${this.command(ws, inv, mode, prompt)}\n`);
     chmodSync(script, 0o755);
     return this.term.openWindow(`clear; ${sh(script)}`);
   }
 
   private async syncLabels(bugId: number, status: InvestigationStatus): Promise<void> {
-    const task = (await this.o.store.list('work')).find((t) => t.labels.includes(`ado-${bugId}`));
+    const task = (await this.o.store.list('work')).find((t) => (isChat(bugId) ? t.id === chatTaskId(bugId) : t.labels.includes(`ado-${bugId}`)));
     if (!task) return;
     const labels = [...task.labels.filter((l) => !FLOW_LABELS.includes(l)), STATUS_LABELS[status]];
     await this.o.store.update(task.id, { labels });
@@ -172,43 +214,105 @@ export class Investigator {
     return next;
   }
 
-  /** Starts a bug's investigation, or brings its terminal back if one exists. */
-  async start(bugId: number): Promise<Investigation> {
+  /**
+   * Starts an investigation, or brings its terminal back if one exists. `bugId`
+   * is an ADO work item id (any type), or minus a chat task's id — then `focus`
+   * (what to look into) is required.
+   */
+  async start(bugId: number, focus?: string, services: string[] = [], references: string[] = []): Promise<Investigation> {
     const existing = this.investigations.get(bugId);
     if (existing) {
+      if (existing.closedAt) {
+        this.investigations.put({ ...existing, closedAt: undefined });
+        await this.syncLabels(bugId, existing.status);
+      }
       await this.openTerminal(bugId);
       return this.investigations.get(bugId)!;
     }
-    this.ensureKnowledge();
+    const picked = this.taskRepos(services);
+    const refs = this.o.references?.pick(references) ?? [];
+    const repos = this.repos();
+    this.ensureKnowledge([...repos, ...picked.filter((p) => !repos.some((r) => r.name === p.name))]);
     const ws = this.workspace(bugId);
     mkdirSync(ws, { recursive: true });
-    const brief = await buildBrief(this.o.ado, bugId, this.o.bugNotes.for(bugId));
+    let brief;
+    if (isChat(bugId)) {
+      const task = (await this.o.store.list('work')).find((t) => t.id === chatTaskId(bugId));
+      if (!task) throw new Error(`task #${chatTaskId(bugId)} not found`);
+      if (!focus?.trim()) throw new Error('say what the Investigator should look into');
+      const comments = (await this.o.store.listComments?.(task.id)) ?? [];
+      brief = buildChatBrief({ subjectId: bugId, task, comments, focus: focus.trim(), notes: this.o.bugNotes.for(bugId) });
+    } else {
+      brief = await buildBrief(this.o.ado, bugId, this.o.bugNotes.for(bugId));
+    }
     writeFileSync(join(ws, 'BRIEF.md'), brief.markdown);
-    this.writeSettings(ws);
+    this.writeSettings(ws, picked.map((r) => r.name));
 
     const now = new Date().toISOString();
-    let inv: Investigation = { bugId, title: brief.title, sessionId: randomUUID(), status: 'running', startedAt: now, updatedAt: now, reviews: [] };
-    const prompt = `Investigate bug ${bugId} (investigation ${inv.sessionId}). Read BRIEF.md in this folder first. The repo knowledge file is ${this.knowledgeFile}. The work repos are under ${this.o.reposRoot}. When done, save the report with save_report.`;
+    let inv: Investigation = { bugId, title: brief.title, sessionId: randomUUID(), status: 'running', startedAt: now, updatedAt: now, reviews: [], ...(picked.length ? { repos: picked.map((r) => r.name) } : {}), ...(refs.length ? { references: refs.map((r) => r.id) } : {}) };
+    const scope = this.config().repos.length
+      ? `Look only in these repos: ${repos.map((r) => `${r.name} (${r.path})`).join(', ')}.`
+      : `The work repos are under ${this.o.reposRoot}.`;
+    const where = picked.length
+      ? `The developer says the issue is most likely in these services — start there and check them first: ${picked.map((r) => `${r.name} (${r.path})`).join(', ')}. Go beyond them only if the trail clearly leads elsewhere, and say so in the report. ${scope}`
+      : scope;
+    const prompt = `Investigate ${subjectName(bugId, 'work item')} (save_report bugId ${bugId}, investigation ${inv.sessionId}). Read BRIEF.md in this folder first.${!isChat(bugId) && focus?.trim() ? ` The developer asks you to focus on: ${focus.trim()}` : ''} The repo knowledge file is ${this.knowledgeFile}. ${where}${this.referencesLine(refs)} When done, save the report with save_report.`;
     inv = { ...inv, itermSession: this.launch(inv, 'new', prompt) };
     inv = this.investigations.put(inv);
     await this.syncLabels(bugId, 'running');
-    this.o.activity.add({ source: 'investigator', kind: 'start', subject: `Bug ${bugId}`, action: 'created', reason: 'investigation started in iTerm', link: this.o.ado.bugUrl(bugId) });
+    this.o.activity.add({ source: 'investigator', kind: 'start', subject: subjectName(bugId), action: 'created', reason: 'investigation started in iTerm', link: this.bugUrl(bugId) });
     return inv;
   }
 
-  /** Brings the open window forward, or resumes the session in a new one. */
-  async openTerminal(bugId: number, prompt?: string): Promise<'focused' | 'resumed'> {
+  /** Where the reference library is, and the documents attached to this task. */
+  private referencesLine(refs: Reference[]): string {
+    const lib = this.o.references;
+    if (!lib?.list().length) return '';
+    const attached = refs.length ? ` The developer attached these for this item — read them before the code: ${refs.map((r) => `${r.title} (${lib.path(r)})`).join(', ')}.` : '';
+    return `${attached} Other reference documents (ONDC specs, API docs) are listed in ${lib.indexFile}; read any that match this item.`;
+  }
+
+  /** Finished with it: hidden from the lists, flow labels off the task. The record and report stay. */
+  async close(bugId: number): Promise<Investigation | undefined> {
     const inv = this.investigations.get(bugId);
-    if (!inv) throw new Error(`no investigation for bug ${bugId}`);
+    if (!inv || inv.closedAt) return inv;
+    const next = this.investigations.put({ ...inv, closedAt: new Date().toISOString() });
+    const task = (await this.o.store.list('work')).find((t) => (isChat(bugId) ? t.id === chatTaskId(bugId) : t.labels.includes(`ado-${bugId}`)));
+    if (task) await this.o.store.update(task.id, { labels: task.labels.filter((l) => !FLOW_LABELS.includes(l)) });
+    this.o.activity.add({ source: 'investigator', kind: 'close', subject: subjectName(bugId), action: 'done', reason: `investigation closed (${inv.status})`, link: this.bugUrl(bugId) });
+    return next;
+  }
+
+  /** Brings the open window forward, or resumes the session in a new one. */
+  async openTerminal(bugId: number, prompt?: string, opts: { focus?: boolean } = {}): Promise<'focused' | 'resumed'> {
+    const inv = this.investigations.get(bugId);
+    if (!inv) throw new Error(`no investigation for ${subjectName(bugId)}`);
     if (inv.itermSession && this.term.sessionAlive(inv.itermSession)) {
       // Same session in two windows would interleave one transcript — reuse the window.
       if (prompt) this.term.type(inv.itermSession, prompt);
-      this.term.focus(inv.itermSession);
+      if (opts.focus !== false) this.term.focus(inv.itermSession);
       return 'focused';
     }
-    this.writeSettings(this.workspace(bugId));
+    this.writeSettings(this.workspace(bugId), inv.repos);
     this.investigations.put({ ...inv, itermSession: this.launch(inv, 'resume', prompt) });
     return 'resumed';
+  }
+
+  /** The session's conversation, for the dashboard chat (read from Claude Code's transcript). */
+  conversation(bugId: number): Conversation & { live: boolean } {
+    const inv = this.investigations.get(bugId);
+    if (!inv) throw new Error(`no investigation for ${subjectName(bugId)}`);
+    const live = !!inv.itermSession && this.term.sessionAlive(inv.itermSession);
+    return { ...readConversation(this.workspace(bugId), inv.sessionId, this.o.projectsDir), live };
+  }
+
+  /** A message from the dashboard chat: typed into the session's terminal (resumed if closed). */
+  async message(bugId: number, text: string): Promise<'sent' | 'resumed'> {
+    const t = text.trim();
+    if (!t) throw new Error('write a message');
+    if (t.length > 4000) throw new Error('message too long (max 4000 characters)');
+    const how = await this.openTerminal(bugId, t, { focus: false });
+    return how === 'focused' ? 'sent' : 'resumed';
   }
 
   /** The latest report and every review, from todo-brain. */
@@ -232,6 +336,7 @@ export class Investigator {
         summary: j.summary ?? '',
         requirement: { covered: j.requirement?.covered ?? 'unclear', note: j.requirement?.note ?? j.requirement?.evidence ?? '' },
         rootCause: j.rootCause ?? '',
+        services: [],
         files: (j.files ?? []).map((f: any) => ({ repo: f.repo, path: f.path, lines: f.lines })),
         fix: { approach: j.fix?.approach ?? '', changes: j.fix?.changes ?? [] },
         tests: j.tests ?? [],
@@ -251,7 +356,7 @@ export class Investigator {
       if (!latest || latest.version === inv.reportVersion) continue;
       const fresh = inv.status === 'running' || inv.status === 'changes-requested';
       await this.setStatus(inv, fresh ? 'report-ready' : inv.status, { reportVersion: latest.version, reportAt: latest.createdAt });
-      if (fresh) this.o.activity.add({ source: 'investigator', kind: 'report', subject: `Bug ${inv.bugId}`, action: 'annotated', reason: `report v${latest.version} ready for review`, link: this.o.ado.bugUrl(inv.bugId) });
+      if (fresh) this.o.activity.add({ source: 'investigator', kind: 'report', subject: subjectName(inv.bugId), action: 'annotated', reason: `report v${latest.version} ready for review`, link: this.bugUrl(inv.bugId) });
     }
     return this.investigations.all();
   }
@@ -259,7 +364,7 @@ export class Investigator {
   /** Approve, reject, or ask for changes. The review is stored with the report; changes go to the session. */
   async review(bugId: number, decision: Review['decision'], feedback?: string): Promise<Investigation> {
     const inv = this.investigations.get(bugId);
-    if (!inv) throw new Error(`no investigation for bug ${bugId}`);
+    if (!inv) throw new Error(`no investigation for ${subjectName(bugId)}`);
     const text = feedback?.trim();
     if (decision === 'changes' && !text) throw new Error('say what should change');
     const stored = this.o.reports.review(bugId, decision, text || undefined);
@@ -267,16 +372,14 @@ export class Investigator {
 
     if (decision === 'changes') {
       const next = await this.setStatus(inv, 'changes-requested', { reviews });
-      await this.openTerminal(
-        bugId,
-        `The developer reviewed report v${stored.version} and asked for changes. Call get_report for bug ${bugId} to read the feedback, then save_report a revised version.`,
-      );
-      this.o.activity.add({ source: 'investigator', kind: 'review', subject: `Bug ${bugId}`, action: 'annotated', reason: `changes requested on v${stored.version}: ${text!.slice(0, 100)}` });
+      // The feedback itself goes to the session, as if typed there; the stored review is only the history.
+      await this.openTerminal(bugId, `Changes requested on report v${stored.version}: ${text} — revise and save_report a new version.`, { focus: false });
+      this.o.activity.add({ source: 'investigator', kind: 'review', subject: subjectName(bugId), action: 'annotated', reason: `changes requested on v${stored.version}: ${text!.slice(0, 100)}` });
       return next;
     }
     const status = decision === 'approve' ? 'approved' : 'rejected';
     const next = await this.setStatus(inv, status, { reviews });
-    this.o.activity.add({ source: 'investigator', kind: 'review', subject: `Bug ${bugId}`, action: decision === 'approve' ? 'done' : 'annotated', reason: `report v${stored.version} ${status}${text ? `: ${text.slice(0, 100)}` : ''}` });
+    this.o.activity.add({ source: 'investigator', kind: 'review', subject: subjectName(bugId), action: decision === 'approve' ? 'done' : 'annotated', reason: `report v${stored.version} ${status}${text ? `: ${text.slice(0, 100)}` : ''}` });
     return next;
   }
 }

@@ -13,7 +13,8 @@ export interface WorkRepo {
   remote: string;
 }
 
-export function workRepos(root: string, remoteMatch: string): WorkRepo[] {
+/** Every git clone directly under the repos root, with its origin. */
+export function allRepos(root: string): WorkRepo[] {
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true })
     .filter((d) => d.isDirectory() && existsSync(join(root, d.name, '.git')))
@@ -22,8 +23,18 @@ export function workRepos(root: string, remoteMatch: string): WorkRepo[] {
       // Drop any credentials embedded in the URL.
       return { name: d.name, path: join(root, d.name), remote: r.stdout.toString().trim().replace(/\/\/[^/@]+@/, '//') };
     })
-    .filter((r) => r.remote.includes(remoteMatch))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function workRepos(root: string, remoteMatch: string): WorkRepo[] {
+  return allRepos(root).filter((r) => r.remote.includes(remoteMatch));
+}
+
+/** The repos the agents work with: the ones picked on the dashboard, else every work repo. */
+export function chosenRepos(root: string, remoteMatch: string, picked: string[]): WorkRepo[] {
+  if (!picked.length) return workRepos(root, remoteMatch);
+  const set = new Set(picked);
+  return allRepos(root).filter((r) => set.has(r.name));
 }
 
 /** A short "what this is" from CLAUDE.md / README.md: the first overview-like section, else the first paragraph. */
@@ -51,6 +62,17 @@ const topLevel = (repoPath: string) =>
     .slice(0, 25)
     .join(', ');
 
+/** A REPOS.md entry for one repo. */
+export const repoEntry = (r: WorkRepo) => `## ${r.name}
+
+- Path: \`${r.path}\`
+- Remote: ${r.remote}
+- Top level: ${topLevel(r.path)}
+- Summary: ${describe(r.path)}
+- Applications: _unknown yet_
+- Learned: _nothing yet_
+`;
+
 /** Seed content for REPOS.md. Written once; after that the Investigator and you keep it current. */
 export function repoIndexSeed(repos: WorkRepo[]): string {
   const head = `# Work repos
@@ -60,16 +82,6 @@ repo's CLAUDE.md / README.md; **the Investigator adds what it learns** under
 "Learned" (which Application lives where, key folders, flows), and you can edit
 it freely. Paths are absolute.
 `;
-  const entries = repos.map(
-    (r) => `## ${r.name}
-
-- Path: \`${r.path}\`
-- Remote: ${r.remote}
-- Top level: ${topLevel(r.path)}
-- Summary: ${describe(r.path)}
-- Applications: _unknown yet_
-- Learned: _nothing yet_
-`,
-  );
+  const entries = repos.map(repoEntry);
   return [head, ...entries].join('\n');
 }

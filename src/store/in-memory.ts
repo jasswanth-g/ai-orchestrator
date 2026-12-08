@@ -67,6 +67,10 @@ export class InMemoryStore implements Store {
     this.items.delete(id);
   }
 
+  async listComments(id: string): Promise<string[]> {
+    return this.comments.get(id) ?? [];
+  }
+
   async comment(id: string, text: string): Promise<void> {
     this.must(id);
     this.comments.set(id, [...(this.comments.get(id) ?? []), text]);

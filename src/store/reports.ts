@@ -12,7 +12,8 @@ import { dirname } from 'node:path';
  * nothing is overwritten.
  */
 
-export const VERDICTS = ['bug', 'works-as-designed', 'requirement-gap', 'cannot-reproduce', 'needs-info'] as const;
+/** plan = not a defect: how to implement a Story / Task, or a change raised in a chat. */
+export const VERDICTS = ['bug', 'plan', 'works-as-designed', 'requirement-gap', 'cannot-reproduce', 'needs-info'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 export const CONFIDENCE = ['high', 'medium', 'low'] as const;
 export const COVERED = ['yes', 'no', 'unclear'] as const;
@@ -26,10 +27,15 @@ export interface ReportBody {
   summary: string;
   requirement: { covered: (typeof COVERED)[number]; note: string };
   rootCause: string;
-  files: Array<{ repo: string; path: string; lines?: string }>;
-  fix: { approach: string; changes: Array<{ repo: string; path: string; before: string; after: string }> };
+  /** The services (repos) the change touches, and what changes in each — no code. */
+  services: Array<{ service: string; change: string }>;
+  fix: { approach: string; /** Reports before v2 of the format had code; kept for reading them. */ changes?: Array<{ repo: string; path: string; before: string; after: string }> };
+  /** Reports before v2 of the format listed files. */
+  files?: Array<{ repo: string; path: string; lines?: string }>;
   tests: string[];
   openQuestions: string[];
+  /** Work items this one depends on, blocks, or shares a change with. */
+  related?: Array<{ id: number; how: string }>;
 }
 
 export interface Report extends ReportBody {

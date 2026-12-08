@@ -22,8 +22,8 @@ const report: ReportBody = {
   summary: 'Total uses floor.',
   requirement: { covered: 'yes', note: 'AC-1' },
   rootCause: 'Math.floor in cart.ts',
-  files: [{ repo: 'shop', path: 'cart.ts', lines: '1' }],
-  fix: { approach: 'Use Math.round', changes: [{ repo: 'shop', path: 'cart.ts', before: 'Math.floor(x)', after: 'Math.round(x)' }] },
+  services: [{ service: 'shop', change: 'Round the cart total instead of flooring it' }],
+  fix: { approach: 'Use Math.round' },
   tests: ['total 10.5 rounds to 11'],
   openQuestions: [],
 };
@@ -84,7 +84,7 @@ describe('Developer', () => {
 
   test('start: worktree on fix/bug-9 from the current branch; checkout untouched; locked settings; ADO → Active', async () => {
     approve();
-    const s = await dev.start(9);
+    const s = await dev.start(9, { updateAdo: true });
     const wt = s.worktrees[0]!;
     expect(wt).toMatchObject({ repo: 'shop', branch: 'fix/bug-9', base: 'dev', sourceDirty: true });
     expect(existsSync(join(wt.path, 'cart.ts'))).toBe(true);
@@ -93,12 +93,15 @@ describe('Developer', () => {
     expect(readFileSync(join(repo, 'wip.txt'), 'utf8')).toBe('my uncommitted work\n');
 
     const brief = readFileSync(join(dev.folder(9), 'DEV-BRIEF.md'), 'utf8');
-    expect(brief).toContain('Math.round(x)');
+    expect(brief).toContain('**shop** — Round the cart total instead of flooring it');
+    expect(brief).not.toContain('Before:');
     expect(brief).toContain('not** in your worktree');
 
     const p = JSON.parse(readFileSync(join(dev.folder(9), 'settings.json'), 'utf8')).permissions;
     expect(p.deny).toContain(`Edit(/${repos}/**)`);
     expect(p.allow).toContain(`Edit(/${wt.path}/**)`);
+    expect(p.defaultMode).toBe('auto'); // starts in auto mode unless the Developer page says otherwise
+    expect(readFileSync(join(dev.folder(9), 'run.sh'), 'utf8')).toContain('--permission-mode auto');
     expect(p.deny).toContain('Bash(git commit *)');
     expect(p.deny).toContain('Bash(git push *)');
     expect(p.allow.some((r: string) => /npm run|bun run|install/.test(r))).toBe(false);
@@ -114,6 +117,8 @@ describe('Developer', () => {
   test('result → review; diff includes edits and new files; approve keeps it uncommitted', async () => {
     approve();
     const s = await dev.start(9);
+    expect(s.ado).toBe('Azure DevOps not changed'); // no tick → no state change
+    expect(adoCalls).toEqual([]);
     const wt = s.worktrees[0]!.path;
     writeFileSync(join(wt, 'cart.ts'), 'export const total = (x: number) => Math.round(x);\n');
     writeFileSync(join(wt, 'cart.test.ts'), 'test\n');
@@ -125,12 +130,36 @@ describe('Developer', () => {
     expect(c.diffs[0]!.diff).toContain('cart.test.ts');
 
     await dev.review(9, 'changes', 'also handle negatives');
-    expect(term.typed[0]).toContain('get_dev_result for bug 9');
+    expect(term.typed[0]).toBe('Changes requested on your result: also handle negatives — make them, re-run the checks and save_dev_result again.');
     const ok = await dev.review(9, 'approve');
     expect(ok.status).toBe('approved');
     expect(sh(wt, 'git', 'status', '--porcelain')).toContain('cart.ts'); // still uncommitted
     expect(sh(wt, 'git', 'log', '--oneline')).toBe(sh(repo, 'git', 'log', '--oneline', '-1', 'main')); // no new commit
     expect((await store.list('work'))[0]?.labels).toContain('dev-approved');
+  });
+
+  test('close: keeps a worktree with uncommitted changes, removes a clean one, always keeps the branch', async () => {
+    approve();
+    const s = await dev.start(9);
+    const wt = s.worktrees[0]!.path;
+    writeFileSync(join(wt, 'cart.ts'), 'export const total = (x: number) => Math.round(x);\n');
+    const dirty = await dev.close(9);
+    expect(dirty.kept).toEqual([wt]);
+    expect(dirty.removed).toEqual([]);
+    expect(existsSync(wt)).toBe(true);
+    expect(dev.sessions.get(9)?.closedAt).toBeString();
+    expect((await store.list('work'))[0]?.labels.some((l) => ['in-development', 'dev-review', 'dev-approved'].includes(l))).toBe(false);
+    await expect(dev.start(9)).rejects.toThrow('was closed');
+
+    // A committed (clean) worktree is removed on close; the branch with the commit stays.
+    const other = await (async () => {
+      dev.sessions.put({ ...dev.sessions.get(9)!, closedAt: undefined });
+      sh(wt, 'git', '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'fix');
+      return dev.close(9);
+    })();
+    expect(other.removed).toEqual([wt]);
+    expect(existsSync(wt)).toBe(false);
+    expect(sh(repo, 'git', 'branch', '--list', 'fix/bug-9')).toContain('fix/bug-9');
   });
 
   test('discard removes the worktree and the fix branch, leaving my checkout alone', async () => {
@@ -142,4 +171,13 @@ describe('Developer', () => {
     expect(readFileSync(join(repo, 'wip.txt'), 'utf8')).toBe('my uncommitted work\n');
     expect(dev.sessions.get(9)?.status).toBe('discarded');
   });
+});
+
+test('a chat-task subject gets a task-named branch and no ADO move', async () => {
+  const { subjectSlug, subjectName, chatSubject } = await import('../src/investigator/subject.ts');
+  expect(chatSubject('12')).toBe(-12);
+  expect(subjectSlug(-12)).toBe('task-12');
+  expect(subjectSlug(21524)).toBe('bug-21524');
+  expect(subjectName(-12)).toBe('Task #12');
+  expect(subjectName(21524, 'Bug')).toBe('Bug 21524');
 });

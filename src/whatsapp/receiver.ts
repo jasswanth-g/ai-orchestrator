@@ -70,11 +70,11 @@ export function whatsappReceiver(o: {
   skipped: ActivityLog;
   statsFile: string;
   /** AI reading of group context for messages the rules skip; unset = rules only. */
-  ai?: { ask: Ask; names: () => string[]; purpose?: (chatJid: string) => string | undefined; debounceMs?: number };
+  ai?: { ask: Ask; names: () => string[]; purpose?: (chatJid: string) => string | undefined; prompt?: () => string; debounceMs?: number };
   /** My company's people (id → name); their messages are tagged [team] for the AI. */
   team?: () => Record<string, string>;
   /** Draft replies for 1:1 chats — never sent; unset = no drafts. */
-  drafts?: { store: Drafts; write: Write; names: () => string[]; debounceMs?: number };
+  drafts?: { store: Drafts; write: Write; names: () => string[]; prompt?: () => string; debounceMs?: number };
 }): WhatsAppReceiver {
   const stats = new SourceStats(o.statsFile);
   /** Watch entries are JIDs; show names where the bridge knows them. */
@@ -145,7 +145,7 @@ export function whatsappReceiver(o: {
     const m = batch.at(-1)!;
     const chat = m.chat_name || m.chat_jid;
     try {
-      const d = await triage({ chat, incoming: batch.map(lineOf), history: history(m.chat_jid, batch), ask: o.ai!.ask, me: { names: o.ai!.names() }, purpose: o.ai!.purpose?.(m.chat_jid) });
+      const d = await triage({ chat, incoming: batch.map(lineOf), history: history(m.chat_jid, batch), ask: o.ai!.ask, me: { names: o.ai!.names() }, purpose: o.ai!.purpose?.(m.chat_jid), prompt: o.ai!.prompt?.() });
       if (d.forMe) {
         const out = await intake.fromAi(batch, d);
         stats.record(out.action, true);
@@ -192,7 +192,7 @@ export function whatsappReceiver(o: {
       let conversation = recent(m.chat_jid, 12);
       // The bridge stores before forwarding, but don't rely on it: make sure the message being answered is there.
       if (!conversation.some((l) => l.text === m.content)) conversation = [...conversation, lineOf(m)];
-      const out = await draftReply({ chat, conversation, write: d.write, me: { names: d.names() } });
+      const out = await draftReply({ chat, conversation, write: d.write, me: { names: d.names() }, prompt: d.prompt?.() });
       d.store.set({ chatJid: m.chat_jid, chatName: chat, text: out.reply, note: out.note || undefined, forMessageId: m.id, at: new Date().toISOString() });
       const taskId = await intake.markDraft(m);
       o.activity.add({ source: 'whatsapp', kind: 'draft', subject: chat, action: 'annotated', reason: 'reply drafted — waiting for you (not sent)', taskId });

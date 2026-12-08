@@ -25,7 +25,39 @@ export interface AgentSettings {
   };
   /** Bugs I don't want to work on: no task, later events ignored. */
   ignoredBugs: IgnoredBug[];
+  teams?: {
+    /** People (Teams display names) whose 1:1 messages may be answered automatically. */
+    autoReply: string[];
+  };
+  /** Per-agent settings from each agent's page. */
+  agents?: AgentConfigs;
 }
+
+/** Claude Code permission modes a session can start in. */
+export const PERMISSION_MODES = ['auto', 'acceptEdits', 'default', 'plan'] as const;
+export type PermissionMode = (typeof PERMISSION_MODES)[number];
+/** Model aliases offered on the dashboard; '' = Claude Code's default. */
+export const MODELS = ['', 'opus', 'sonnet', 'haiku'] as const;
+
+export interface AgentConfigs {
+  investigator: {
+    model: string;
+    /** Repo folder names under the repos root it may read; empty = every work repo (origin matches the team's org). */
+    repos: string[];
+  };
+  developer: {
+    model: string;
+    /** How the session starts. `auto` (default): Claude Code's classifier approves safe actions; the deny list still applies. */
+    permissionMode: PermissionMode;
+  };
+  messenger: { model: string };
+}
+
+export const AGENT_DEFAULTS: AgentConfigs = {
+  investigator: { model: '', repos: [] },
+  developer: { model: '', permissionMode: 'auto' },
+  messenger: { model: '' },
+};
 
 function readJson<T>(file: string, fallback: T): T {
   if (!existsSync(file)) return fallback;
@@ -50,6 +82,12 @@ export class Settings {
     this.value = {
       whatsapp: { watch: saved.whatsapp?.watch ?? defaults.watch, keywords: saved.whatsapp?.keywords ?? defaults.keywords, purpose: saved.whatsapp?.purpose ?? {}, team: saved.whatsapp?.team ?? {} },
       ignoredBugs: saved.ignoredBugs ?? [],
+      teams: { autoReply: saved.teams?.autoReply ?? [] },
+      agents: {
+        investigator: { ...AGENT_DEFAULTS.investigator, ...saved.agents?.investigator },
+        developer: { ...AGENT_DEFAULTS.developer, ...saved.agents?.developer },
+        messenger: { ...AGENT_DEFAULTS.messenger, ...saved.agents?.messenger },
+      },
     };
   }
 
@@ -87,6 +125,41 @@ export class Settings {
 
   get team(): Record<string, string> {
     return this.value.whatsapp.team ?? {};
+  }
+
+  get teamsAutoReply(): string[] {
+    return this.value.teams?.autoReply ?? [];
+  }
+
+  setTeamsAutoReply(names: string[]): void {
+    this.value.teams = { autoReply: [...new Set(names.map((n) => n.trim()).filter(Boolean))] };
+    writeJson(this.file, this.value);
+  }
+
+  get agents(): AgentConfigs {
+    return this.value.agents!;
+  }
+
+  /** Updates one agent's settings; unknown or invalid values are refused. */
+  setAgent<K extends keyof AgentConfigs>(agent: K, patch: Partial<AgentConfigs[K]>): AgentConfigs[K] {
+    if (!Object.hasOwn(AGENT_DEFAULTS, agent)) throw new Error(`unknown agent: ${String(agent)}`);
+    const next: any = { ...this.agents[agent] };
+    for (const [k, v] of Object.entries(patch)) {
+      if (!Object.hasOwn(AGENT_DEFAULTS[agent], k)) throw new Error(`unknown setting: ${k}`);
+      if (k === 'model') {
+        if (typeof v !== 'string' || !/^[a-z0-9.:/_\-\[\]]*$/i.test(v)) throw new Error('model: an alias (opus, sonnet, haiku), a model id or an Ollama model (qwen3:14b)');
+        next.model = v.trim();
+      } else if (k === 'permissionMode') {
+        if (!PERMISSION_MODES.includes(v as PermissionMode)) throw new Error(`permissionMode: one of ${PERMISSION_MODES.join(', ')}`);
+        next.permissionMode = v;
+      } else if (k === 'repos') {
+        if (!Array.isArray(v) || v.some((r) => typeof r !== 'string' || !/^[\w.-]+$/.test(r) || r === '..' || r === '.')) throw new Error('repos: folder names');
+        next.repos = [...new Set(v as string[])].sort();
+      }
+    }
+    this.value.agents = { ...this.agents, [agent]: next };
+    writeJson(this.file, this.value);
+    return next;
   }
 
   get ignoredBugs(): IgnoredBug[] {

@@ -52,7 +52,15 @@ export function focus(id: string): boolean {
   return osascript(withSession(id, 'select t\n          select w\n          activate')) === 'yes';
 }
 
-/** Types one line into the session, as if the developer typed it and pressed Enter. */
+/**
+ * Types one line into the session, as if the developer typed it and pressed Enter.
+ * Claude Code reads text that arrives in one burst as a paste, so a newline sent
+ * with it lands in the input box instead of submitting. The text goes first, then
+ * — after a pause — a lone carriage return, which it reads as the Enter key.
+ */
 export function type(id: string, line: string): boolean {
-  return osascript(withSession(id, `tell s to write text ${quote(line.replace(/\s*\n\s*/g, ' '))}`)) === 'yes';
+  const text = line.replace(/\s*\n\s*/g, ' ');
+  return osascript(withSession(id, `tell s to write text ${quote(text)} newline no
+          delay 0.6
+          tell s to write text (character id 13) newline no`)) === 'yes';
 }
