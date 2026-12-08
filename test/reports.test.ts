@@ -1,7 +1,7 @@
+import { MemoryBank } from '../src/bank/bank.ts';
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 import { ReportsDb } from '../src/store/reports.ts';
-import { InMemoryStore } from '../src/store/in-memory.ts';
 import { reportInput, reportTools } from '../src/tools/reports.ts';
 
 const valid = {
@@ -11,14 +11,14 @@ const valid = {
   summary: 'Total ignores the scheme discount.',
   requirement: { covered: 'yes', note: 'AC-2: discount applies' },
   rootCause: 'cart.ts skips schemes when qty > 10',
-  files: [{ repo: 'r', path: 'cart.ts', lines: '40-52' }],
-  fix: { approach: 'Apply schemes for all quantities', changes: [{ repo: 'r', path: 'cart.ts', before: 'if (qty <= 10)', after: 'always' }] },
+  services: [{ service: 'bms-order-service', change: 'Apply schemes for every quantity, not only up to 10' }],
+  fix: { approach: 'Apply schemes for all quantities' },
   tests: ['qty 12 gets discount'],
 };
 
 const call = async (name: string, args: unknown, reports: ReportsDb) => {
   const tool = reportTools.find((t) => t.name === name)!;
-  return tool.run({ store: new InMemoryStore(), today: () => '2026-10-15', exists: () => false, reports }, z.object(tool.input).parse(args) as never);
+  return tool.run({ bank: new MemoryBank('/nonexistent-bank'), today: () => '2026-10-15', exists: () => false, reports }, z.object(tool.input).parse(args) as never);
 };
 
 test('save_report versions per bug; get_report returns the latest with reviews', async () => {
@@ -37,8 +37,13 @@ test('save_report versions per bug; get_report returns the latest with reviews',
 test('limits keep reports short', () => {
   const schema = z.object(reportInput);
   expect(schema.safeParse(valid).success).toBe(true);
-  expect(schema.safeParse({ ...valid, summary: 'x'.repeat(401) }).success).toBe(false);
-  expect(schema.safeParse({ ...valid, files: Array(7).fill(valid.files[0]) }).success).toBe(false);
+  expect(schema.safeParse({ ...valid, summary: 'x'.repeat(301) }).success).toBe(false);
+  expect(schema.safeParse({ ...valid, services: Array(9).fill(valid.services[0]) }).success).toBe(false);
+  expect(schema.safeParse({ ...valid, services: [{ service: 'x', change: 'y'.repeat(251) }] }).success).toBe(false);
+  // No code in reports: before/after snippets and file lists are dropped, not stored.
+  const parsed = schema.parse({ ...valid, files: [{ repo: 'r', path: 'p' }], fix: { approach: 'a', changes: [{ repo: 'r', path: 'p', before: 'x', after: 'y' }] } });
+  expect(parsed).not.toHaveProperty('files');
+  expect(parsed.fix).toEqual({ approach: 'a' });
   expect(schema.safeParse({ ...valid, tests: Array(5).fill('t') }).success).toBe(false);
   expect(schema.safeParse({ ...valid, verdict: 'maybe' }).success).toBe(false);
 });

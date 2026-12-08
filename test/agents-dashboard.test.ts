@@ -35,7 +35,7 @@ describe('dashboard task actions', () => {
   let settings: Settings;
   let notes: BugNotes;
   const make = (extra: Record<string, unknown> = {}) =>
-    agentsDashboard({ port: 4320, store, receivers: [], activity, adoOn: true, settings, bugNotes: notes, todoDashboardUrl: 'http://127.0.0.1:4319', ...extra });
+    agentsDashboard({ port: 4320, store, receivers: [], activity, adoOn: true, settings, bugNotes: notes, ...extra });
   const post = (path: string, headers: Record<string, string> = { 'content-type': 'application/json', host: '127.0.0.1:4320' }) =>
     handle(new Request(`http://127.0.0.1:4320${path}`, { method: 'POST', headers, body: '{}' }));
   const postJson = (path: string, body: unknown) =>
@@ -47,6 +47,21 @@ describe('dashboard task actions', () => {
     settings = new Settings(tmp('settings.json'), { watch: [], keywords: [] });
     notes = new BugNotes(tmp('notes.json'));
     handle = make();
+  });
+
+  test('Teams drafts are listed on the overview (no task); /settings is a page; send needs Teams on', async () => {
+    const { Drafts } = await import('../src/whatsapp/drafts.ts');
+    const teamsDrafts = new Drafts(tmp('teams-drafts.json'));
+    teamsDrafts.set({ chatJid: '19:abc@unq.gbl.spaces', chatName: 'Kranthi', text: 'On it', forMessageId: '1', recent: [{ from: 'Kranthi', text: 'status?' }], at: '2026-10-19T10:00:00Z' });
+    handle = make({ teamsDrafts });
+    const get = (path: string) => handle(new Request(`http://127.0.0.1:4320${path}`, { headers: { host: '127.0.0.1:4320' } }));
+    const d: any = await (await get('/api/overview'))!.json();
+    expect(d.tasks).toEqual([]);
+    expect(d.teamsDrafts).toEqual([expect.objectContaining({ source: 'teams', chatJid: '19:abc@unq.gbl.spaces', draft: expect.objectContaining({ text: 'On it' }) })]);
+    expect((await get('/settings'))!.status).toBe(200);
+    expect((await postJson('/api/teams/drafts/send', { chatJid: '19:abc@unq.gbl.spaces' }))!.status).toBe(409);
+    expect((await postJson('/api/teams/drafts/discard', { chatJid: '19:abc@unq.gbl.spaces' }))!.status).toBe(200);
+    expect(teamsDrafts.list()).toEqual([]);
   });
 
   test('replied and read drop their flag; done closes the task', async () => {
@@ -116,7 +131,7 @@ test('each agent page is served', async () => {
   const { agentsDashboard } = await import('../src/agents-dashboard/routes.ts');
   const { Settings, BugNotes } = await import('../src/agents-settings.ts');
   const t = (n: string) => `${process.env.TMPDIR ?? '/tmp'}/${n}-${Date.now()}`;
-  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers: [], activity: new ActivityLog(t('a')), adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')), todoDashboardUrl: '' });
+  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers: [], activity: new ActivityLog(t('a')), adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')) });
   for (const path of ['/', '/messenger', '/investigator']) {
     const res = await handle(new Request(`http://127.0.0.1:4320${path}`, { headers: { host: '127.0.0.1:4320' } }));
     expect(res?.status).toBe(200);
@@ -129,7 +144,7 @@ test('the shared shell assets are served', async () => {
   const { agentsDashboard } = await import('../src/agents-dashboard/routes.ts');
   const { Settings, BugNotes } = await import('../src/agents-settings.ts');
   const t = (n: string) => `${process.env.TMPDIR ?? '/tmp'}/${n}-${Date.now()}`;
-  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers: [], activity: new ActivityLog(t('a')), adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')), todoDashboardUrl: '' });
+  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers: [], activity: new ActivityLog(t('a')), adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')) });
   const css = await handle(new Request('http://127.0.0.1:4320/assets/shell.css'));
   expect(css?.headers.get('content-type')).toContain('text/css');
   expect(await css!.text()).toContain('.sidebar');
@@ -158,9 +173,9 @@ describe('Done → Azure DevOps', () => {
       },
     };
     const activity = new ActivityLog(t('a'));
-    const handle = agentsDashboard({ port: 4320, store, receivers: [], activity, adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')), ado, todoDashboardUrl: '' });
+    const handle = agentsDashboard({ port: 4320, store, receivers: [], activity, adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')), ado });
     const task = await store.create('work', { title: 'Task 20743: Planning', source: 'azure-devops', labels: ['ado-20743', 'task', 'assigned'] });
-    const post = (path: string) => handle(new Request(`http://127.0.0.1:4320${path}`, { method: 'POST', headers: { host: '127.0.0.1:4320', 'content-type': 'application/json' }, body: '{}' }));
+    const post = (path: string, body: object = { updateAdo: true }) => handle(new Request(`http://127.0.0.1:4320${path}`, { method: 'POST', headers: { host: '127.0.0.1:4320', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
     return { store, calls, handle, task, post, activity };
   };
 
@@ -172,6 +187,16 @@ describe('Done → Azure DevOps', () => {
     expect(await res!.json()).toEqual({ ok: true, ado: 'Task 20743 → Closed' });
     expect(calls[0].ops.find((o: any) => o.path === '/fields/System.State').value).toBe('Closed');
     expect(await store.list('work')).toEqual([]);
+  });
+
+  test('unticked (the default): only the board task closes; Azure DevOps is not touched', async () => {
+    const { store, calls, task, post } = await make();
+    expect(await (await post(`/api/tasks/${task.id}/done`, {}))!.json()).toEqual({ ok: true });
+    expect(calls).toEqual([]);
+    expect(await store.list('work')).toEqual([]);
+    const again = await make();
+    await again.post(`/api/tasks/${again.task.id}/done`, { updateAdo: 'yes' });
+    expect(again.calls).toEqual([]); // only an exact true counts
   });
 
   test('if ADO refuses, the task stays open and the reason is in the feed', async () => {
@@ -191,7 +216,7 @@ test('activity is searched, not listed on the board', async () => {
   const activity = new ActivityLog(t('a'));
   activity.add({ source: 'ado', kind: 'catch-up', subject: 'Task 20743', action: 'created', reason: 'assigned', taskId: '81' });
   activity.add({ source: 'dashboard', kind: 'done', subject: 'Task 20717: DMS', action: 'error', reason: 'Azure DevOps refused' });
-  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers: [], activity, adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')), todoDashboardUrl: '' });
+  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers: [], activity, adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')) });
   const get = async (path: string) => (await (await handle(new Request(`http://127.0.0.1:4320${path}`, { headers: { host: '127.0.0.1:4320' } })))!.json()) as any;
   expect((await get('/api/overview')).activity).toBeUndefined();
   expect((await get('/api/activity?q=20743')).items.map((a: any) => a.subject)).toEqual(['Task 20743']);
@@ -212,7 +237,7 @@ test('Refresh runs every source once, even when clicked twice, and logs the resu
     { name: 'whatsapp', path: '/hooks/whatsapp', handle: async () => new Response(), status: async () => ({}), catchUp: async () => { throw new Error('bridge store missing'); } },
   ];
   const activity = new ActivityLog(t('a'));
-  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers, activity, adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')), todoDashboardUrl: '' });
+  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers, activity, adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')) });
   const post = () => handle(new Request('http://127.0.0.1:4320/api/sync', { method: 'POST', headers: { host: '127.0.0.1:4320', 'content-type': 'application/json' }, body: '{}' }));
   const [a, b] = await Promise.all([post(), post()]);
   expect(runs).toBe(1);
@@ -235,7 +260,7 @@ test('Add work item: validates the id, passes assignToMe (default false), return
       return { taskId: '9', title: `Bug ${id}: x`, assigned: assignToMe };
     },
   };
-  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers: [ado], activity: new ActivityLog(t('a')), adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')), todoDashboardUrl: '' });
+  const handle = agentsDashboard({ port: 4320, store: new InMemoryStore(), receivers: [ado], activity: new ActivityLog(t('a')), adoOn: true, settings: new Settings(t('s'), { watch: [], keywords: [] }), bugNotes: new BugNotes(t('n')) });
   const post = (body: unknown) => handle(new Request('http://127.0.0.1:4320/api/workitems', { method: 'POST', headers: { host: '127.0.0.1:4320', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
   expect(await (await post({ id: '#21582' }))!.json()).toEqual({ taskId: '9', title: 'Bug 21582: x', assigned: false });
   await post({ id: 7, assignToMe: true });

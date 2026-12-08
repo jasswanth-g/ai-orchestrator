@@ -3,10 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Personal MCP server: Todoist-backed priorities, open questions and a memory bank for Claude",
+  "description": "Personal MCP server: a memory bank of topic pages in plain markdown, plus the agents and their dashboard",
   "scripts": {
     "start": "bun run src/index.ts",
-    "dashboard": "bun run src/dashboard/server.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "ado-hooks": "bun run src/ado-hooks.ts",

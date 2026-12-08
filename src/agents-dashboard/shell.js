@@ -17,6 +17,8 @@
     external: svg('<path d="M7 7h10v10"/><path d="M7 17 17 7"/>'),
     moon: svg('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'),
     sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'),
+    settings: svg('<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'),
+    references: svg('<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>'),
     menu: svg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>'),
   };
 
@@ -26,8 +28,9 @@
     { path: '/investigator', key: 'investigator', label: 'Investigator' },
     { path: '/developer', key: 'developer', label: 'Developer' },
   ];
-  const OTHER = { '/whatsapp': { key: 'whatsapp', label: 'WhatsApp' }, '/activity': { key: 'activity', label: 'Activity' } };
-  const current = PAGES.find((p) => p.path === location.pathname) ?? OTHER[location.pathname] ?? PAGES[0];
+  const OTHER = { '/whatsapp': { key: 'whatsapp', label: 'WhatsApp' }, '/activity': { key: 'activity', label: 'Activity' }, '/settings': { key: 'settings', label: 'Settings' }, '/references': { key: 'references', label: 'References' } };
+  // /report?id=… is one investigation in its own tab: part of the Investigator.
+  const current = PAGES.find((p) => p.path === (location.pathname === '/report' ? '/investigator' : location.pathname)) ?? OTHER[location.pathname] ?? PAGES[0];
 
   // ── Theme: saved choice, else the system setting ──────────────────────
   const readTheme = () => { try { return localStorage.getItem('agents-theme'); } catch { return null; } };
@@ -48,9 +51,11 @@
       <nav aria-label="Agents">${PAGES.map(navItem).join('')}</nav>
       <div class="nav-label">Connections</div>
       <a class="nav-item${current.key === 'whatsapp' ? ' active' : ''}" href="/whatsapp">${ICONS.whatsapp}<span class="grow">WhatsApp</span><span class="nav-badge" data-badge="whatsapp" hidden></span></a>
+      <div class="nav-label">Knowledge</div>
+      <a class="nav-item${current.key === 'references' ? ' active' : ''}" href="/references">${ICONS.references}<span class="grow">References</span></a>
       <div class="sidebar-bottom">
         <a class="nav-item${current.key === 'activity' ? ' active' : ''}" href="/activity">${ICONS.activity}<span class="grow">Activity</span></a>
-        <a class="nav-item" id="todoBoard" href="http://127.0.0.1:4319" target="_blank" rel="noopener">${ICONS.tasks}<span class="grow">Tasks board</span>${ICONS.external}</a>
+        <a class="nav-item${current.key === 'settings' ? ' active' : ''}" href="/settings">${ICONS.settings}<span class="grow">Settings</span></a>
         <button type="button" class="nav-item theme-toggle" id="themeToggle"></button>
       </div>`;
     const toggle = document.getElementById('themeToggle');
@@ -104,16 +109,15 @@
   async function counts() {
     try {
       const d = await (await fetch('/api/overview', { cache: 'no-store' })).json();
-      if (d.todoDashboardUrl) document.getElementById('todoBoard')?.setAttribute('href', d.todoDashboardUrl);
-      const invs = d.investigations ?? [];
+      const invs = (d.investigations ?? []).filter((i) => !i.closedAt);
       const toReview = invs.filter((i) => i.status === 'report-ready').length;
       const running = invs.filter((i) => i.status === 'running' || i.status === 'changes-requested').length;
-      const devs = d.developments ?? [];
+      const devs = (d.developments ?? []).filter((x) => !x.closedAt);
       const devReview = devs.filter((x) => x.status === 'ready-for-review').length;
       const devRunning = devs.filter((x) => x.status === 'running' || x.status === 'changes-requested').length;
       badge('developer', devReview ? `${devReview} to review` : devRunning ? `${devRunning} running` : '', devReview ? 'hot' : devRunning ? 'warn' : '');
       badge('investigator', toReview ? `${toReview} to review` : running ? `${running} running` : '', toReview ? 'hot' : running ? 'warn' : '');
-      const attention = (d.tasks ?? []).filter((t) => t.labels.includes('needs-reply') || t.labels.includes('new-comment')).length;
+      const attention = (d.tasks ?? []).filter((t) => t.labels.includes('needs-reply') || t.labels.includes('new-comment')).length + (d.teamsDrafts?.length ?? 0);
       badge('messenger', attention ? String(attention) : '', 'hot');
       const link = d.sources?.whatsapp?.link?.state;
       badge('whatsapp', link && link !== 'connected' && link !== 'off' ? '!' : '', 'bad');

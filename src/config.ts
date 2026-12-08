@@ -20,6 +20,9 @@ export const dbPath = resolvePath(
   process.env.TODO_BRAIN_DB ?? (filesRoot ? `${filesRoot}/.todo-brain/brain.db` : '~/.todo-brain/brain.db'),
 );
 
+/** The memory bank folder. Default: <files root>/memory-bank, else ~/memory-bank. */
+export const bankDir = resolvePath(process.env.TODO_BRAIN_DIR ?? (filesRoot ? `${filesRoot}/memory-bank` : '~/memory-bank'));
+
 /** Store selection: dry run → memory; Todoist token → Todoist; otherwise the local SQLite file. */
 export function pickStore(): Store {
   if (dryRun) {

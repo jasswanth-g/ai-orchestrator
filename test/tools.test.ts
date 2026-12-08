@@ -1,254 +1,207 @@
-import { beforeEach, describe, expect, test } from 'bun:test';
-import { InMemoryStore } from '../src/store/in-memory.ts';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { INDEX_FILE, MemoryBank } from '../src/bank/bank.ts';
 import type { ToolContext } from '../src/tools/define.ts';
 import { ALL_TOOLS } from '../src/tools/index.ts';
 
-let store: InMemoryStore;
-let existing: Set<string>;
+let dir: string;
 let ctx: ToolContext;
-
-/** Runs a tool by name the way the server does: zod-parse, then run. */
-async function call(name: string, args: Record<string, unknown> = {}): Promise<any> {
-  const tool = ALL_TOOLS.find((t) => t.name === name);
-  if (!tool) throw new Error(`no tool ${name}`);
-  const { z } = await import('zod');
-  return tool.run(ctx, z.object(tool.input).parse(args) as never);
-}
+let day: string;
 
 beforeEach(() => {
-  store = new InMemoryStore();
-  existing = new Set();
-  ctx = { store, filesRoot: '/work', today: () => '2026-10-01', exists: (p) => existing.has(p) };
+  dir = mkdtempSync(join(tmpdir(), 'bank-'));
+  day = '2026-12-07'; // a Monday
+  ctx = { bank: new MemoryBank(dir), filesRoot: '/work', today: () => day, exists: (p) => p === '/work/plan.md' };
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+// biome-ignore lint: test helper, results are checked per test
+const call = async (name: string, args: Record<string, unknown> = {}): Promise<any> => {
+  const tool = ALL_TOOLS.find((t) => t.name === name);
+  if (!tool) throw new Error(`no tool ${name}`);
+  // Parse the way the server does, so defaults apply.
+  const { z } = await import('zod');
+  return tool.run(ctx, z.object(tool.input).parse(args) as never);
+};
+const page = (slug: string) => readFileSync(join(dir, `${slug}.md`), 'utf8');
+const index = () => readFileSync(join(dir, INDEX_FILE), 'utf8');
+
+const tcpl = () =>
+  call('write_topic', {
+    topic: 'TCPL DMS integration',
+    what: 'Pulls catalog from TCPL. Pushes orders back.',
+    state: 'Orders stay in "New".',
+    people: ['Nethravathy (TCPL)'],
+    tags: ['TCPL', 'dms'],
+  });
+
+describe('write_topic', () => {
+  test('creates a page a person can read, and lists it in the index', async () => {
+    const res = await tcpl();
+    expect(res.created).toBe(true);
+    expect(res.topic).toBe('tcpl-dms-integration');
+    expect(page('tcpl-dms-integration')).toBe(
+      '# TCPL DMS integration\n\n- Status: active\n- Updated: 2026-12-07\n- People: Nethravathy (TCPL)\n- Tags: tcpl, dms\n\n' +
+        '## What this is\n\nPulls catalog from TCPL. Pushes orders back.\n\n## Where it stands now\n\nOrders stay in "New".\n',
+    );
+    expect(index()).toContain('- [TCPL DMS integration](tcpl-dms-integration.md) — Pulls catalog from TCPL. · updated 2026-12-07');
+  });
+
+  test('a new topic must say what it is', async () => {
+    await expect(call('write_topic', { topic: 'Mystery', state: 'unknown' })).rejects.toThrow(/say what it is/);
+    expect(readdirSync(dir).filter((f) => f !== INDEX_FILE)).toEqual([]);
+  });
+
+  test('state replaces the old text; other fields stay', async () => {
+    await tcpl();
+    day = '2026-12-09';
+    const res = await call('write_topic', { topic: 'tcpl-dms-integration', state: 'Orders now move to Ready To Process.' });
+    expect(res.created).toBe(false);
+    const text = page('tcpl-dms-integration');
+    expect(text).toContain('Orders now move to Ready To Process.');
+    expect(text).not.toContain('stay in "New"');
+    expect(text).toContain('Pulls catalog from TCPL.');
+    expect(text).toContain('- Updated: 2026-12-09');
+  });
+
+  test('the title finds the page too, and status moves it in the index', async () => {
+    await tcpl();
+    await call('write_topic', { topic: 'TCPL DMS integration', status: 'done' });
+    expect(index()).toContain('## Done\n\n- [TCPL DMS integration]');
+    expect(index()).not.toContain('## Active');
+  });
 });
 
-test('exposes 26 tools with unique names', () => {
-  const names = ALL_TOOLS.map((t) => t.name);
-  expect(names).toHaveLength(26);
-  expect(new Set(names).size).toBe(26);
+describe('log', () => {
+  test('log and decisions are dated, newest first; facts carry the date they were noted', async () => {
+    await tcpl();
+    await call('log', { topic: 'tcpl-dms-integration', text: 'First thing.', kind: 'log', date: '2026-12-01' });
+    await call('log', { topic: 'tcpl-dms-integration', text: 'Second thing.', kind: 'log' });
+    await call('log', { topic: 'tcpl-dms-integration', text: 'Filter on our linked distributors.', kind: 'decision' });
+    await call('log', { topic: 'tcpl-dms-integration', text: 'We do not store beats.', kind: 'fact' });
+    const text = page('tcpl-dms-integration');
+    expect(text).toContain('## Log\n\n- **2026-12-07** — Second thing.\n- **2026-12-01** — First thing.');
+    expect(text).toContain('## Decisions\n\n- **2026-12-07** — Filter on our linked distributors.');
+    expect(text).toContain('## Key facts\n\n- We do not store beats. _(2026-12-07)_');
+  });
+
+  test('an unknown topic names the ones that exist', async () => {
+    await tcpl();
+    await expect(call('log', { topic: 'itc', text: 'x', kind: 'log' })).rejects.toThrow(/Topics: tcpl-dms-integration/);
+  });
 });
 
-describe('edit_question', () => {
-  test('rewrites the question, adds an approach, swaps team and state', async () => {
-    const { id } = await call('ask_question', { text: 'expiry?', topic: 'kranthi' });
-    await store.update(id, { labels: ['kranthi', 'internal', 'to-ask', 'from-teams'] });
-    const q = await call('edit_question', {
-      id,
-      text: 'How should we handle outlet expiry?',
-      approach: 'Store expiry per distributor and block orders after it',
-      topic: 'TCPL',
-      state: 'waiting',
+describe('open points', () => {
+  test('open_point reads due phrases; close_point moves it to the log with the outcome', async () => {
+    await tcpl();
+    const added = await call('open_point', {
+      topic: 'tcpl-dms-integration',
+      text: 'Reply to Nethravathy on the beat issue',
+      due: 'tomorrow',
+      notes: 'Draft is in Outlook.',
     });
-    expect(q).toMatchObject({
-      title: 'How should we handle outlet expiry?',
-      approach: 'Store expiry per distributor and block orders after it',
-      labels: ['tcpl', 'internal', 'from-teams', 'waiting'],
-    });
-    expect((await call('edit_question', { id, state: 'in-review' })).labels).toEqual(['tcpl', 'internal', 'from-teams', 'in-review']);
-    expect((await call('edit_question', { id, approach: '' })).approach).toBeUndefined();
-    await expect(call('edit_question', { id: '999', state: 'waiting' })).rejects.toThrow(/No open question/);
+    expect(added.due).toBe('2026-12-08');
+    await call('open_point', { topic: 'tcpl-dms-integration', text: 'Waiting on TCPL: API limits' });
+    expect(index()).toContain('2 open');
+
+    const closed = await call('close_point', { topic: 'tcpl-dms-integration', match: 'beat issue', outcome: 'Sent from Outlook.' });
+    expect(closed).toEqual({ topic: 'tcpl-dms-integration', closed: 'Reply to Nethravathy on the beat issue', open: 1 });
+    const text = page('tcpl-dms-integration');
+    expect(text).toContain('## Open\n\n- [ ] Waiting on TCPL: API limits\n');
+    expect(text).toContain(
+      '- **2026-12-07** — Closed: Reply to Nethravathy on the beat issue\n  Outcome: Sent from Outlook.\n  Draft is in Outlook.',
+    );
   });
 
-  test('ask_question keeps an approach', async () => {
-    expect((await call('ask_question', { text: 'q', approach: 'do X' })).approach).toBe('do X');
-  });
-});
-
-describe('backlog', () => {
-  test('parked items stay out of next_tasks and plan_day, grouped by area and sorted by impact', async () => {
-    await call('add_backlog', { title: 'schemes', area: ['ondc-catalog'], impact: 'low' });
-    await call('add_backlog', { title: 'serviceability screen', area: ['partner-portal', 'hul'], impact: 'high' });
-    await call('add_backlog', { title: 'category images', area: ['ondc-catalog'], impact: 'high' });
-    await call('add_task', { title: 'real work', priority: 2 });
-
-    expect((await call('next_tasks')).tasks.map((t: any) => t.title)).toEqual(['real work']);
-    const { total, groups } = await call('backlog');
-    expect(total).toBe(3);
-    expect(groups.map((g: any) => [g.area, g.items.map((i: any) => [i.title, i.impact])])).toEqual([
-      ['ondc-catalog', [['category images', 'high'], ['schemes', 'low']]],
-      ['partner-portal', [['serviceability screen', 'high']]],
-    ]);
-    expect((await call('backlog', { area: 'hul' })).total).toBe(1);
-    expect((await call('brief')).backlog).toEqual({ total: 3, highImpact: 2 });
-  });
-
-  test('pull_into_work makes it a ranked task with a due date and ADO link; move_to_backlog parks it again', async () => {
-    const { id } = await call('add_backlog', { title: 'PT6H shows Tomorrow', area: ['ondc-orders'], impact: 'high' });
-    const task = await call('pull_into_work', { id, due: '2026-10-03', ado: '21465' });
-    expect(task).toMatchObject({ title: 'PT6H shows Tomorrow', priority: 'P1', due: '2026-10-03', labels: ['ondc-orders', 'ado-21465'] });
-    expect((await call('next_tasks')).tasks.map((t: any) => t.id)).toEqual([id]);
-    await expect(call('pull_into_work', { id })).rejects.toThrow(/No backlog item/);
-
-    const parked = await call('move_to_backlog', { id });
-    expect(parked.due).toBeUndefined();
-    expect((await call('next_tasks')).total).toBe(0);
-  });
-
-  test('set_status moves through the board; done completes', async () => {
-    const { id } = await call('add_task', { title: 't' });
-    expect((await call('set_status', { id, status: 'in-review' })).status).toBe('in-review');
-    expect(await call('set_status', { id, status: 'done' })).toEqual({ completed: id });
-    expect((await call('next_tasks')).total).toBe(0);
-  });
-
-  test('team tags: set on add, shown, filtered, and kept out of the area', async () => {
-    await call('add_backlog', { title: 'serviceability screen', area: ['partner-portal'], team: 'Product', impact: 'high' });
-    await call('add_backlog', { title: 'NACK on bad on_search', area: ['ondc-validation'], team: 'dev' });
-    await call('add_backlog', { title: 'no team yet', area: ['ondc-catalog'] });
-    const { groups } = await call('backlog');
-    const byTitle = Object.fromEntries(groups.flatMap((g: any) => g.items).map((i: any) => [i.title, [i.area, i.team]]));
-    expect(byTitle).toEqual({
-      'serviceability screen': ['partner-portal', 'product'],
-      'NACK on bad on_search': ['ondc-validation', 'dev'],
-      'no team yet': ['ondc-catalog', undefined],
-    });
-    expect((await call('backlog', { team: 'Product' })).groups.flatMap((g: any) => g.items).map((i: any) => i.title)).toEqual(['serviceability screen']);
-  });
-
-  test('capture files a backlog item with its impact', async () => {
-    const item = await call('capture', { text: 'MOQ not handled', kind: 'backlog', priority: 2, tags: ['ondc-orders'], source: 'teams' });
-    expect(item).toMatchObject({ kind: 'backlog', priority: 'P2', labels: ['ondc-orders', 'from-teams'] });
-    expect((await call('backlog')).groups[0].area).toBe('ondc-orders');
-  });
-});
-
-describe('tasks', () => {
-  test('next_tasks ranks by priority + deadline and explains why', async () => {
-    await call('add_task', { title: 'p3', priority: 3 });
-    await call('add_task', { title: 'p1 undated', priority: 1 });
-    await call('add_task', { title: 'p1 due', priority: 1, due: '2026-10-05' });
-    const { tasks, total } = await call('next_tasks', { limit: 2 });
-    expect(total).toBe(3);
-    expect(tasks.map((t: any) => t.title)).toEqual(['p1 due', 'p1 undated']);
-    expect(tasks[0].why).toBe('P1 · due in 4d');
-  });
-
-  test('reprioritize needs something to change', async () => {
-    const t = await call('add_task', { title: 'x' });
-    await expect(call('reprioritize', { id: t.id })).rejects.toThrow('priority, due date or estimate');
-    expect((await call('reprioritize', { id: t.id, priority: 2 })).priority).toBe('P2');
-    expect((await call('reprioritize', { id: t.id, estimate: '1h30m' })).estimate).toBe('1h30m');
-  });
-
-  test('complete_task removes it from next_tasks', async () => {
-    const t = await call('add_task', { title: 'x' });
-    await call('complete_task', { id: t.id });
-    expect((await call('next_tasks')).total).toBe(0);
-  });
-});
-
-describe('questions', () => {
-  test('topic filter and answer closes with a comment', async () => {
-    const q = await call('ask_question', { text: 'Which SKU field?', topic: 'TCP Team' });
-    await call('ask_question', { text: 'ONDC timeout?', topic: 'ondc' });
-    expect((await call('open_questions', { topic: 'tcp team' })).questions.map((x: any) => x.title)).toEqual([
-      'Which SKU field?',
-    ]);
-    await call('answer_question', { id: q.id, answer: 'tcpl_SFAName__c' });
-    expect(store.comments.get(q.id)).toEqual(['Answer: tcpl_SFAName__c']);
-    expect((await call('open_questions')).total).toBe(1);
-  });
-});
-
-describe('memory', () => {
-  test('recall matches every word, filters by tag, newest first', async () => {
-    await call('remember', { fact: 'TCP category comes from PH2', tags: ['tcp'] });
-    await call('remember', { fact: 'ONDC uses NACK 30000', tags: ['ondc'] });
-    await call('remember', { fact: 'TCP SKUs grouped by SFA name', tags: ['tcp'] });
-    expect((await call('recall', { tag: 'tcp' })).facts.map((f: any) => f.title)).toEqual([
-      'TCP SKUs grouped by SFA name',
-      'TCP category comes from PH2',
-    ]);
-    expect((await call('recall', { query: 'tcp ph2' })).total).toBe(1);
-    const all = await call('recall');
-    await call('forget', { id: all.facts[0].id });
-    expect((await call('recall')).total).toBe(2);
-  });
-});
-
-describe('capture', () => {
-  test('routes by kind and keeps the source', async () => {
-    const t = await call('capture', {
-      text: 'Send TCP the field map',
-      kind: 'task',
-      source: 'Mail',
-      link: 'https://outlook/1',
-      priority: 1,
-      tags: ['tcp'],
-    });
-    expect(t).toMatchObject({ kind: 'task', priority: 'P1', source: 'mail', link: 'https://outlook/1' });
-    expect(t.labels).toEqual(['tcp', 'from-mail']);
-
-    const q = await call('capture', { text: 'Is UAT down?', kind: 'question', source: 'whatsapp', priority: 1 });
-    expect(store.items.get(q.id)).toMatchObject({ bucket: 'questions', priority: 4 }); // priority is tasks-only
-
-    const m = await call('capture', { text: 'Ravi owns TCP UAT', kind: 'memory' });
-    expect(store.items.get(m.id)).toMatchObject({ bucket: 'memory', source: 'manual', labels: [] });
-  });
-});
-
-describe('files', () => {
-  test('remember_location resolves relative paths and where_is finds them', async () => {
-    existing.add('/work/references/tcp-field-map.md');
-    const r = await call('remember_location', {
-      path: 'references/tcp-field-map.md',
-      description: 'TCP integration field map',
-      tags: ['tcp'],
-    });
-    expect(r).toMatchObject({ path: '/work/references/tcp-field-map.md', exists: true, replaced: 0 });
-
-    await call('remember', { fact: 'TCP field map is versioned weekly' }); // a plain fact, not a location
-    const found = await call('where_is', { query: 'field map' });
-    expect(found.locations).toEqual([
-      { id: r.id, description: 'TCP integration field map', path: '/work/references/tcp-field-map.md', exists: true },
-    ]);
-  });
-
-  test('re-remembering a path replaces the old entry; missing files are flagged', async () => {
-    await call('remember_location', { path: '/abs/spec.pdf', description: 'old name' });
-    const r = await call('remember_location', { path: '/abs/spec.pdf', description: 'ONDC spec' });
-    expect(r).toMatchObject({ replaced: 1, exists: false });
-    expect((await call('where_is', { query: 'spec' })).locations.map((l: any) => l.description)).toEqual(['ONDC spec']);
-  });
-});
-
-describe('estimates and plan_day', () => {
-  test('add_task parses estimates; bad ones are rejected', async () => {
-    expect((await call('add_task', { title: 'x', estimate: '90' })).estimate).toBe('1h30m');
-    await expect(call('add_task', { title: 'y', estimate: 'soon' })).rejects.toThrow("Can't read estimate");
-  });
-
-  test('capture keeps an estimate on tasks only', async () => {
-    const t = await call('capture', { text: 't', kind: 'task', estimate: '30m' });
-    const m = await call('capture', { text: 'm', kind: 'memory', estimate: '30m' });
-    expect(store.items.get(t.id)!.estimate).toBe(30);
-    expect(store.items.get(m.id)!.estimate).toBeUndefined();
-  });
-
-  test('plan_day fits the hours and reports what is next', async () => {
-    await call('add_task', { title: 'report', priority: 1, estimate: '3h' });
-    await call('add_task', { title: 'review', priority: 2, estimate: '2h' });
-    await call('add_task', { title: 'reply', priority: 3, estimate: '30m' });
-    const p = await call('plan_day', { hours: 4 });
-    expect(p.plan.map((t: any) => [t.title, t.time])).toEqual([
-      ['report', '3h'],
-      ['reply', '30m'],
-    ]);
-    expect(p).toMatchObject({ capacity: '4h', planned: '3h30m', overCapacity: false, unestimatedTasks: 0 });
-    expect(p.nextUp.map((t: any) => t.title)).toEqual(['review']);
+  test('a close that matches nothing leaves the page untouched', async () => {
+    await tcpl();
+    await call('open_point', { topic: 'tcpl-dms-integration', text: 'One thing' });
+    const before = page('tcpl-dms-integration');
+    await expect(call('close_point', { topic: 'tcpl-dms-integration', match: 'another' })).rejects.toThrow(/One thing/);
+    expect(page('tcpl-dms-integration')).toBe(before);
   });
 });
 
 describe('brief', () => {
-  test('top tasks, due-or-overdue, open questions', async () => {
-    await call('add_task', { title: 'overdue', priority: 3, due: '2026-09-28' });
-    await call('add_task', { title: 'today', priority: 2, due: '2026-10-01' });
-    await call('add_task', { title: 'later', priority: 1, due: '2026-10-09' });
-    await call('ask_question', { text: 'q1' });
-    const b = await call('brief', { top: 2 });
-    expect(b.today).toBe('2026-10-01');
-    // overdue P3 (20+50) and today P2 (30+40) both outrank a P1 due in 8 days (40+0)
-    expect(b.topTasks.map((t: any) => t.title)).toEqual(['overdue', 'today']);
-    expect(b.dueTodayOrOverdue.map((t: any) => t.title)).toEqual(['overdue', 'today']);
-    expect(b.openQuestions.total).toBe(1);
+  test('shows active topics with their state and open points, and what is due', async () => {
+    await tcpl();
+    await call('open_point', { topic: 'tcpl-dms-integration', text: 'Overdue reply', due: '2026-12-02' });
+    await call('open_point', { topic: 'tcpl-dms-integration', text: 'Due today', due: 'today' });
+    await call('open_point', { topic: 'tcpl-dms-integration', text: 'Later', due: '2026-12-20' });
+    await call('write_topic', { topic: 'Old release', what: 'Shipped.', status: 'done' });
+    await call('write_topic', { topic: 'On hold', what: 'Waiting.', status: 'paused' });
+
+    const res = await call('brief');
+    expect(res.dueTodayOrOverdue).toEqual([
+      { topic: 'tcpl-dms-integration', text: 'Overdue reply', due: '2026-12-02', overdueDays: 5 },
+      { topic: 'tcpl-dms-integration', text: 'Due today', due: '2026-12-07', overdueDays: 0 },
+    ]);
+    expect(res.active).toHaveLength(1);
+    expect(res.active[0].whereItStands).toBe('Orders stay in "New".');
+    expect(res.active[0].open).toHaveLength(3);
+    expect(res.paused).toEqual(['on-hold']);
+    expect(res.done).toEqual(['old-release']);
+  });
+
+  test('an empty bank gives an empty brief', async () => {
+    expect(await call('brief')).toMatchObject({ dueTodayOrOverdue: [], active: [], paused: [], done: [] });
+  });
+});
+
+describe('remember_file', () => {
+  test('resolves against the work folder and replaces the same path', async () => {
+    await tcpl();
+    const first = await call('remember_file', { topic: 'tcpl-dms-integration', path: 'plan.md', description: 'Old words' });
+    expect(first).toEqual({ topic: 'tcpl-dms-integration', path: '/work/plan.md', exists: true });
+    await call('remember_file', { topic: 'tcpl-dms-integration', path: '/work/plan.md', description: 'Nightly delta pull plan' });
+    const missing = await call('remember_file', { topic: 'tcpl-dms-integration', path: '/gone.md', description: 'Gone' });
+    expect(missing.exists).toBe(false);
+    const text = page('tcpl-dms-integration');
+    expect(text).toContain('## Files\n\n- `/work/plan.md` — Nightly delta pull plan\n- `/gone.md` — Gone');
+    expect(text).not.toContain('Old words');
+  });
+
+  test('a URL is kept as it is', async () => {
+    await tcpl();
+    const res = await call('remember_file', { topic: 'tcpl-dms-integration', path: 'https://example.com/doc', description: 'Notes' });
+    expect(res.path).toBe('https://example.com/doc');
+    expect(res.exists).toBeUndefined();
+  });
+});
+
+describe('search', () => {
+  test('finds entries across topics by all words', async () => {
+    await tcpl();
+    await call('log', { topic: 'tcpl-dms-integration', text: 'The order push reads the beat live.', kind: 'fact' });
+    await call('write_topic', { topic: 'ITC', what: 'File-based integration with ITC.' });
+    await call('open_point', { topic: 'itc', text: 'Ask ITC to allow 50-character order ids' });
+
+    const res = await call('search', { query: 'order ITC' });
+    expect(res.hits).toEqual([{ topic: 'itc', section: 'Open', text: '- [ ] Ask ITC to allow 50-character order ids' }]);
+    expect((await call('search', { query: 'beat live' })).hits[0].section).toBe('Key facts');
+    expect((await call('search', { query: 'nethravathy' })).hits[0]).toMatchObject({ topic: 'tcpl-dms-integration', section: 'title' });
+    expect((await call('search', { query: 'order', topic: 'ITC' })).total).toBe(1);
+  });
+});
+
+describe('hand edits', () => {
+  test('a page edited in an editor keeps its extra content after a tool call', async () => {
+    await tcpl();
+    const file = join(dir, 'tcpl-dms-integration.md');
+    writeFileSync(file, `${page('tcpl-dms-integration')}\n## My notes\n\nCall Kranthi on Friday.\n\n## Open\n\n- ask about limits\n`);
+    await call('log', { topic: 'tcpl-dms-integration', text: 'Something happened.', kind: 'log' });
+    const text = page('tcpl-dms-integration');
+    expect(text).toContain('## My notes\n\nCall Kranthi on Friday.');
+    expect(text).toContain('- ask about limits');
+    expect((await call('brief')).active[0].open).toEqual([{ text: 'ask about limits' }]);
+  });
+
+  test('a page dropped into the folder by hand is picked up', async () => {
+    writeFileSync(join(dir, 'handmade.md'), '# Handmade\n\n## What this is\n\nWritten in an editor.\n');
+    ctx.bank.reindex();
+    expect(index()).toContain('- [Handmade](handmade.md) — Written in an editor.');
+    expect((await call('read_topic', { topic: 'handmade' })).markdown).toContain('Written in an editor.');
   });
 });

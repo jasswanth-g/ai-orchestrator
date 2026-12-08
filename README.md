@@ -1,74 +1,102 @@
 # todo-brain
 
-Personal MCP server that gives Claude priorities, open questions, a memory bank
-and a file-location index. Stored locally in one SQLite file — no account, no
-network. Todoist is an optional alternative backend.
+Personal MCP server that keeps a **memory bank**: one markdown page per thing
+you are working on or building. Each page says what the topic is, where it
+stands now, what is open, what was decided and what has happened. The pages
+are plain `.md` files, readable and editable in any editor, with or without
+Claude.
+
+The same repo runs the agents (Messenger, Investigator, Developer) and their
+dashboard. Their work queue and reports stay in SQLite (`brain.db`); there is
+no task list or tasks board any more.
 
 ```
 Outlook / WhatsApp / Teams MCP ─┐
-                                ├─► Claude Code (hub) ──► todo-brain ──► Store ──► brain.db
-                     you ───────┘                                    (interface)  local SQLite (default) or Todoist
+                                ├─► Claude Code ──► todo-brain ──► <work folder>/memory-bank/*.md
+                     you ───────┘
+ADO / WhatsApp / Teams events ────► agents server ──► brain.db (agent tasks, reports) ──► agents dashboard
 ```
 
-## Tools (24)
+## A page
 
-| Area | Tools |
+```markdown
+# TCPL DMS integration
+
+- Status: active
+- Updated: 2026-12-07
+- People: Nethravathy (TCPL), Kranthi
+- Tags: tcpl, dms
+
+## What this is
+Two or three sentences for someone who has never seen the topic.
+
+## Where it stands now
+The current picture. Rewritten each time, never appended.
+
+## Open
+- [ ] Reply to Nethravathy on the beat issue (due 2026-12-07)
+  The draft is in Outlook.
+
+## Key facts
+- We do not store beats; the order push reads the beat live. _(2026-12-07)_
+
+## Decisions
+- **2026-10-26** — Filter on our linked distributors, not the ONDC flag.
+
+## Log
+- **2026-12-02** — Order failed on the Monday-beat outlet.
+
+## Files
+- `/Users/me/Work/projects/tcpl/plan.md` — Nightly delta pull plan
+```
+
+`INDEX.md` in the same folder lists every topic with a one-line summary, the
+number of open points and the last update. It is rebuilt on every change.
+
+Hand edits are fine: fix a sentence, tick an open point (`- [x]`), add your own
+`## Section`, or drop a new `.md` file into the folder. The tools keep whatever
+they find.
+
+## Tools (13)
+
+| Tool | What it does |
 |---|---|
-| Tasks | `next_tasks`, `add_task`, `reprioritize`, `complete_task` |
-| Backlog | `add_backlog`, `backlog`, `pull_into_work`, `move_to_backlog`, `set_status` |
-| Planning | `plan_day(hours)` — fills the day by rank; overdue / due-today always first |
-| Questions | `ask_question`, `edit_question` (wording, notes, recommended approach, team, waiting / to-ask), `open_questions`, `answer_question` |
-| Memory | `remember`, `recall`, `forget` |
-| Capture | `capture` (task / question / memory / backlog from any channel, keeps `source` + `link`) |
-| Files | `remember_location`, `where_is` |
-| Overview | `brief` |
-| Reports | `save_report`, `get_report`, `list_reports` — investigation reports, versioned, tagged to the bug and investigation, with your reviews |
+| `brief` | Active topics with where each stands and its open points, plus open points due today or overdue |
+| `read_topic` | One page in full |
+| `write_topic` | Create a topic, or replace its "What this is" / "Where it stands now", status, people, tags |
+| `log` | Add a dated log entry, a dated decision, or a key fact |
+| `open_point` | Add something still to do or waiting on someone, with an optional due date |
+| `close_point` | Move an open point into the log with its outcome |
+| `remember_file` | Record where a file or folder lives |
+| `search` | Find entries across all pages |
+| `save_report`, `get_report`, `list_reports` | Investigation reports, versioned, tagged to the bug and investigation, with your reviews |
+| `save_dev_result`, `get_dev_result` | The Developer's results |
+
+Topic status is `active`, `paused` or `done`. Only active topics show in `brief`.
+
+The reply agents (Teams) draw on each topic's "Where it stands now", key facts
+and decisions when they draft an answer.
 
 ## Setup
 
 ```bash
 claude mcp add --scope user todo-brain \
   -e TODO_BRAIN_FILES_ROOT=~/Documents/Work \
-  -- bun run ~/Documents/GitHub/todo-brain/src/index.ts
+  -- bun run ~/Documents/GitHub/ai-orchestrator/src/index.ts
 ```
 
-Restart Claude Code. Data lives in `<TODO_BRAIN_FILES_ROOT>/.todo-brain/brain.db` — back up that one file.
+Restart Claude Code. The pages live in `<TODO_BRAIN_FILES_ROOT>/memory-bank/`;
+back up that folder, or put it under git to get history. The agents' data is in
+`<TODO_BRAIN_FILES_ROOT>/.todo-brain/brain.db`.
 
 | Env var | Meaning |
 |---|---|
-| `TODO_BRAIN_FILES_ROOT` | Work folder; relative paths in the Files tools resolve here, and the DB lives under it |
-| `TODO_BRAIN_DB` | Override the SQLite file path |
-| `TODOIST_API_TOKEN` | Set it to use Todoist instead of SQLite (phone app, reminders) |
-| `TODO_BRAIN_DRY_RUN` | `1` = in-memory store, nothing saved |
-
-## Backlog and board
-
-The backlog holds work that should be handled some day but isn't committed
-(known gaps, nice-to-haves). Backlog items have no due date and never show up
-in `next_tasks`, `plan_day` or the overdue list. The brief only counts them.
-
-- **Area** = the item's first label (`ondc-protocol`, `partner-portal`, …).
-- **Impact** high / medium / low is stored as priority P1 / P2 / P3.
-- `pull_into_work` turns an item into a normal task (optionally with a due date and
-  an Azure DevOps id, kept as an `ado-<id>` label); `move_to_backlog` parks it again.
-- Tasks and backlog items have a status: todo → in-progress → in-review; done completes them.
-- The dashboard board (drag and drop) adds a Completed column with the last 2 weeks of done tasks; dragging one out reopens it.
-
-Team sprints live in Azure DevOps; this is the personal side.
-
-## Prioritizing
-
-Every task gets an explainable score (`why` on each result):
-
-| Signal | Points |
-|---|---|
-| Priority | P1 40 · P2 30 · P3 20 · P4 10 |
-| Deadline | overdue 50 · today 40 · tomorrow 30 · ≤3 days 20 · ≤7 days 10 |
-| Quick win (estimate ≤ 30m) | +5 |
-
-Estimates: `30m`, `2h`, `1h30m`, `1.5h`. Unestimated tasks count as 1h in `plan_day` and are flagged.
-
-Due dates accept `YYYY-MM-DD`, `today`, `tomorrow`, a weekday (`fri`), `next week`, `in N days/weeks`.
+| `TODO_BRAIN_FILES_ROOT` | Work folder; relative paths in `remember_file` resolve here, and the bank and the DB live under it |
+| `TODO_BRAIN_DIR` | Override the memory bank folder |
+| `TODO_BRAIN_DB` | Override the SQLite file path (agent tasks and reports) |
+| `TODO_BRAIN_ONLY` | Comma-separated tool names; limits the server to those (agent sessions use it for the report tools) |
+| `TODOIST_API_TOKEN` | Use Todoist instead of SQLite for the agents' task store |
+| `TODO_BRAIN_DRY_RUN` | `1` = in-memory task store, nothing saved |
 
 ## Work folder layout
 
@@ -87,7 +115,6 @@ Due dates accept `YYYY-MM-DD`, `today`, `tomorrow`, a weekday (`fri`), `next wee
 bun install
 bun test
 bun run typecheck
-bun run dashboard   # http://127.0.0.1:4319
 ```
 
 - New storage backend → implement `src/store/store.ts`, swap it in `src/index.ts`.
@@ -149,9 +176,11 @@ another. Mentions alone don't create tasks.
 | Comment / state / assignment change on a tracked item | comment attached; comments add `new-comment`; a reopened item reopens a done task |
 | An item I ignored on the dashboard, my own changes, closed items, everything else | ignored |
 
-**Done → Azure DevOps** (`src/ado/transitions.ts`). Done on a dashboard task moves
-the work item; the confirm step says exactly what (e.g. "Confirm → Closed in
-Azure DevOps"). If ADO refuses, the task stays open and the reason is in the feed.
+**Done → Azure DevOps** (`src/ado/transitions.ts`) is **opt-in**. Done on a
+dashboard task shows a confirm row with an unticked **Also update Azure DevOps →
+<state>** box. Left unticked (the default), only the board task closes and ADO is
+not touched. Ticked, the work item moves as in the table below. If ADO refuses,
+the task stays open and the reason is in the feed.
 Empty required fields are filled with 1. Ignore never touches ADO.
 
 | Type | Done | Developer starts (Developer agent, later) |
@@ -245,7 +274,19 @@ that chat removes it.
 
 ## Investigator
 
-Click **Investigate** on a bug task in the dashboard. The agents server gathers
+**Send to Investigator** is on every agent task:
+
+| Task | Brief | Report |
+|---|---|---|
+| Bug | repro steps, comments, parent Story's ACs, your notes | root cause + fix |
+| Story / Task / Issue | its description, ACs, comments, parent Feature | verdict `plan`: where in the code and how to implement it |
+| WhatsApp / Teams task | the conversation on the task + what you say to look into (asked when you send it) | the cause in the code, or the change to make |
+
+Chat tasks have no work item, so they are investigated under minus their task
+id (task #92 → `-92`, folder `task-92`, branch `fix/task-92`); reports, reviews
+and the Developer work the same, minus the ADO state changes.
+
+Click **Send to Investigator** on a bug task in the dashboard. The agents server gathers
 the bug from Azure DevOps into `BRIEF.md` (repro steps, every comment, the parent
 Story's description and acceptance criteria, the Feature, and your notes), then
 opens a new **iTerm** window running an interactive Claude Code session with
@@ -253,12 +294,21 @@ opens a new **iTerm** window running an interactive Claude Code session with
 time. It saves its report to **todo-brain** with `save_report` — not to a file:
 every save is a new version tagged to the bug and the investigation, and the
 tool's length limits keep it short (2-3 sentence summary, one requirement line,
-≤6 files, ≤5 before → after changes, ≤4 tests, ≤4 blocking questions). The
-Investigator page shows verdict, summary and fix first, evidence folded away,
-with **Approve**, **Reject** and **Request changes**. Reviews are stored with the
-report; a change request is typed into the open session (or resumes it), which
-reads it with `get_report` and saves a new version. **Terminal** brings the
-window back. Any Claude session can read reports with `get_report` / `list_reports`.
+the fix in plain words, ≤8 **services touched** with one line each, ≤4 tests,
+≤4 blocking questions). **Reports carry no code** — no file lists, no
+before/after snippets; the Developer finds the exact places. (Older reports
+still show their files and code under Evidence.)
+
+**Report & chat** on the Investigator page shows the report (verdict, summary,
+fix, services; evidence folded away) next to a **ChatGPT-style conversation**
+with the session. The conversation is read from the session's Claude Code
+transcript (only what you and Claude wrote — no tool calls); what you send is
+typed into its iTerm session without bringing iTerm forward, or resumes the
+session in a new window if it was closed. **New tab ↗** opens the same view at
+`/report?id=<id>` on its own. **Request changes** sends your text straight into
+the conversation (it is also kept in the report's review history); **Approve** and
+**Reject** set the status. **Terminal** brings the window back. Any Claude
+session can read reports with `get_report` / `list_reports`.
 
 The session's only MCP server is this repo's todo-brain, renamed `reports` and
 limited to the three report tools (`TODO_BRAIN_ONLY`) — so a personal allow rule
@@ -281,10 +331,17 @@ anything not allowed is refused without prompting):
 Your personal Claude Code allow rules (`~/.claude/settings.json`) still apply in
 these sessions — keep Bash/Edit allow rules out of it, or they reach the Investigator too.
 
+**Repos to investigate** (Settings & prompts on the Investigator page) lists
+every git clone in the repos folder — Azure DevOps, GitHub or other. Tick the
+ones to look at: the session can then read only those, its first message names
+them, and each gets a REPOS.md entry if it has none. Nothing ticked = every
+clone whose origin is the team's Azure DevOps org, with the whole folder
+readable (as before).
+
 | Env var | Meaning |
 |---|---|
 | `INVESTIGATOR_REPOS` | Folder with the git clones, default `~/Documents/GitHub` |
-| `INVESTIGATOR_REPO_REMOTE` | Only clones whose origin contains this are work repos, default `dev.azure.com/xavica` |
+| `INVESTIGATOR_REPO_REMOTE` | With no repos ticked, only clones whose origin contains this are work repos, default `dev.azure.com/xavica` |
 
 ONDC protocol knowledge: not wired yet — the report lists protocol questions it
 can't confirm as open questions.
@@ -299,20 +356,76 @@ checkout and its uncommitted work are never touched (the brief says if you had
 uncommitted changes there that the worktree doesn't include). It writes
 `DEV-BRIEF.md` (the approved report, your review notes and comments, the
 worktrees), moves the work item to its start state in ADO (Bug/Task → Active,
-Story/Issue → In Development) and opens an interactive Claude Code session in
-iTerm with `prompts/developer.md`.
+Story/Issue → In Development) **only if you tick "Also update Azure DevOps"** on
+the confirm row (unticked by default), and opens an interactive Claude Code session in
+iTerm with `prompts/developer.md`, **in auto mode** (`--permission-mode auto`:
+Claude Code approves safe actions itself; the deny list below still applies and
+risky actions still ask you). The start mode can be changed on the Developer
+page (auto, accept edits, ask, plan).
 
 The Developer implements the fix, runs the repo's type-check/tests/lint, and
 records the result with `save_dev_result` (summary, files per repo, each check
 and its result). The Developer page shows the result and the **actual diff** of
-each worktree, with **Approve — keep uncommitted**, **Request changes** (typed
-into its terminal) and **Discard** (removes the worktrees and the fix branch).
+each worktree next to a **conversation with the Developer** (same chat as the
+Investigator's), with **Approve — keep uncommitted**, **Request changes** (your
+text goes straight into its conversation) and **Discard** (removes the worktrees
+and the fix branch).
 **Nothing is ever committed**: after approving, open the worktree folder, review,
 and commit it yourself. Then use Done on the task to resolve it in ADO.
 
 Each bug's folder is `<state>/developer/bug-<id>/` (DEV-BRIEF.md, settings.json,
 mcp.json, run.sh, and one worktree per repo).
 
+In the default **ask** start mode:
+
 | Runs without asking | Asks you in the terminal | Refused |
 |---|---|---|
 | Read anywhere in the repos; Edit inside its worktrees; `cd`, `ls`, `git status/diff/log/show/blame/grep/ls-files`; `npm test`, `bun test`, `npx tsc/jest/vitest/eslint`, `pnpm/yarn test`; the three report tools | anything else, e.g. `npm run …` (scripts can deploy), `npm ci` / `bun install` | Edit in your original checkouts; `git commit/push/checkout/switch/reset/rebase/merge/stash/clean/worktree/branch -d/-D/cherry-pick/revert/tag/remote/config`; `rm -rf`; web; every other MCP server; your hooks |
+
+## Agent settings and prompts
+
+Each agent page (Messenger, Investigator, Developer) has **Settings & prompts**:
+
+| Agent | Settings | Prompts |
+|---|---|---|
+| Messenger | model for WhatsApp triage, drafts and Teams replies | WhatsApp "is it for me?", WhatsApp 1:1 draft, Teams reply/draft |
+| Investigator | model; repos to investigate | the Investigator's system prompt |
+| Developer | model; start mode (auto by default) | the Developer's system prompt |
+
+The default prompts are the files in `prompts/`. An edit is saved as
+`<state>/prompts/<name>.md` (the repo files stay unchanged); **Reset to
+default** deletes it. Edits and settings apply from the next run — a session
+that is already open keeps what it started with. Model: Claude Code's default,
+or `opus` / `sonnet` / `haiku`; for the Messenger, `WHATSAPP_AI_MODEL` /
+`TEAMS_AI_MODEL` still apply when the page says default.
+
+## Teams (1:1 only)
+
+New Teams messages are picked up **locally** from the macOS notification
+database (Teams posts a notification per message) — no app registration, no
+webhook. This needs **Full Disk Access** for the app running the agents (iTerm:
+System Settings → Privacy & Security → Full Disk Access, then restart it).
+The first run starts from "now"; old notifications aren't replayed. Teams titles
+a 1:1 notification with the person's name and a group/channel with the chat's
+name, so notifications with a subtitle or "@mentioned", and titles already found
+to be group chats (`teams-chat-kinds.json`), are skipped without a Claude call.
+
+For each burst from a person (~20 s), a headless Claude Code call using the
+claude.ai **Microsoft 365 connector** finds the chat, reads the recent
+conversation and checks your **todo-brain notes** (read-only `recall`):
+
+| Chat | Result |
+|---|---|
+| 1:1 with someone on **Auto-reply to** (Messenger page), answered from your notes with high confidence | **sent as you** |
+| any other 1:1, or not confident | task `Teams · <person>: reply needed` + a draft (edit, copy, open in Teams) — not sent |
+| group / meeting chat, notes-to-self | ignored |
+
+Sending is a second, separate call that can only use `teams_send_chat_message`,
+and a PreToolUse hook (`src/teams/guard.ts`) blocks it unless the chat id and the
+text match exactly what the code approved (no mentions). The read call can't
+send at all. Both run in `dontAsk` mode; your own MCP servers (todo-brain,
+WhatsApp) are removed from these sessions. `TEAMS=off` turns it off;
+`TEAMS_AI_MODEL` picks a model.
+
+What the auto-reply knows comes from your todo-brain memories — add facts with
+`remember` (e.g. "Bug 21524 status: with QA for retest") so it can answer them.

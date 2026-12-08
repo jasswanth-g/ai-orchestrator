@@ -1,12 +1,11 @@
 import { z } from 'zod';
+import type { MemoryBank } from '../bank/bank.ts';
 import type { ReportsDb } from '../store/reports.ts';
-import type { Store } from '../store/store.ts';
-import { formatEstimate, parseEstimate } from '../estimate.ts';
-import type { Item } from '../types.ts';
 
 /** Everything a tool may touch. Built once in index.ts, faked in tests. */
 export interface ToolContext {
-  store: Store;
+  /** The memory bank: topic pages in markdown. What the MCP tools read and write. */
+  bank: MemoryBank;
   /** Base folder for relative paths in the Files tools (TODO_BRAIN_FILES_ROOT). */
   filesRoot?: string;
   /** Local date as YYYY-MM-DD — injectable so tests don't depend on the clock. */
@@ -27,46 +26,14 @@ export interface ToolDef<S extends z.ZodRawShape = z.ZodRawShape> {
 /** Identity helper that keeps `args` typed from the input shape. */
 export const defineTool = <S extends z.ZodRawShape>(def: ToolDef<S>): ToolDef<S> => def;
 
-export const priorityArg = z
-  .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
-  .describe('1 = P1 (most urgent) … 4 = P4');
+export const topicArg = z.string().min(1).describe('Topic slug (file name without .md) or its title, as listed by brief');
 
-/** Effort as people say it ("30m", "2h", "1h30m") → minutes. */
-export const estimateArg = z
+export const dateArg = z
   .string()
-  .transform((s, ctx) => {
-    try {
-      return parseEstimate(s);
-    } catch (e) {
-      ctx.addIssue({ code: 'custom', message: (e as Error).message });
-      return z.NEVER;
-    }
-  })
-  .describe('Effort, e.g. 30m, 2h, 1h30m');
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+  .describe('YYYY-MM-DD; defaults to today');
 
-export const idArg = z.string().min(1).describe('Item id as returned by a list tool');
-
-/** Compact wire shape for an item — drops empty fields so results stay short. */
-export const view = (i: Item) =>
-  Object.fromEntries(
-    Object.entries({
-      id: i.id,
-      title: i.title,
-      priority: `P${i.priority}`,
-      due: i.due,
-      estimate: i.estimate !== undefined ? formatEstimate(i.estimate) : undefined,
-      labels: i.labels.length ? i.labels : undefined,
-      source: i.source === 'manual' ? undefined : i.source,
-      link: i.link,
-      path: i.path,
-      notes: i.notes,
-      approach: i.approach,
-      status: i.status && i.status !== 'todo' ? i.status : undefined,
-      createdAt: i.createdAt || undefined,
-    }).filter(([, v]) => v !== undefined),
-  );
-
-/** Lowercase, dash-separated label safe for Todoist ("Waiting On" → "waiting-on"). */
+/** Lowercase, dash-separated label ("Waiting On" → "waiting-on"). */
 export const toLabel = (s: string) =>
   s
     .trim()
@@ -84,5 +51,3 @@ export const matches = (query: string | undefined, ...fields: (string | undefine
     .filter(Boolean)
     .every((w) => hay.includes(w));
 };
-
-export const newestFirst = (a: Item, b: Item) => b.createdAt.localeCompare(a.createdAt);

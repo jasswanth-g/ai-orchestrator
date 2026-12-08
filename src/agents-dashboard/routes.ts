@@ -1,7 +1,11 @@
 import type { AdoClient } from '../ado/client.ts';
 import type { AdoReceiver } from '../ado/receiver.ts';
 import { doneLabel, planTransition } from '../ado/transitions.ts';
-import type { BugNotes, NoteType, Settings } from '../agents-settings.ts';
+import { isPromptName, type Prompts } from '../agents-prompts.ts';
+import { DEFAULT_OLLAMA_MODEL, ollamaModels } from '../ollama.ts';
+import type { References } from '../investigator/references.ts';
+import { type AgentConfigs, AGENT_DEFAULTS, type BugNotes, MODELS, type NoteType, PERMISSION_MODES, type Settings } from '../agents-settings.ts';
+import { allRepos } from '../investigator/repos.ts';
 import type { ActivityLog } from '../events/activity.ts';
 import type { Receiver } from '../events/receiver.ts';
 import type { ReportsDb } from '../store/reports.ts';
@@ -9,8 +13,10 @@ import type { Store } from '../store/store.ts';
 import type { Item } from '../types.ts';
 import type { Developer } from '../developer/service.ts';
 import type { Investigator } from '../investigator/service.ts';
+import { chatSubject } from '../investigator/subject.ts';
 import type { BridgeSupervisor } from '../whatsapp/bridge.ts';
 import type { Drafts } from '../whatsapp/drafts.ts';
+import { chatLink, type TeamsReceiver } from '../teams/receiver.ts';
 import type { WhatsAppReceiver } from '../whatsapp/receiver.ts';
 import { listChats } from '../whatsapp/receiver.ts';
 import { listSenders, loadPeople } from '../whatsapp/people.ts';
@@ -29,12 +35,18 @@ const ASSETS: Record<string, { file: ReturnType<typeof Bun.file>; type: string }
   '/assets/shell.css': { file: Bun.file(new URL('./shell.css', import.meta.url)), type: 'text/css; charset=utf-8' },
   '/assets/shell.js': { file: Bun.file(new URL('./shell.js', import.meta.url)), type: 'text/javascript; charset=utf-8' },
 };
-const AGENT_SOURCES = ['azure-devops', 'whatsapp'];
+const AGENT_SOURCES = ['azure-devops', 'whatsapp', 'teams'];
 /** One page, three views: the client shows the sections for its path. */
-const PAGES = new Set(['/', '/messenger', '/investigator', '/developer', '/activity']);
+// /report?id=… is one investigation (report + conversation) in its own tab.
+const PAGES = new Set(['/', '/messenger', '/investigator', '/developer', '/activity', '/report', '/settings', '/references']);
 const TRACKED_DAYS = 90;
 /** Work item type labels the intake adds (toLabel of System.WorkItemType). */
 const TYPE_LABELS = ['bug', 'task', 'story', 'issue', 'feature', 'epic'];
+
+/** Services (repo names) picked for one investigation. */
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const servicesOf = (body: Record<string, unknown>) => strings(body.repos);
+const referencesOf = (body: Record<string, unknown>) => strings(body.references);
 
 /** Bug id from a task's ado-<id> label. */
 const bugIdOf = (t: Pick<Item, 'labels'>) => {
@@ -64,6 +76,8 @@ export function agentsDashboard(o: {
   developer?: Developer;
   /** Draft replies for 1:1 WhatsApp chats (never sent). */
   drafts?: Drafts;
+  /** Draft replies for Teams 1:1 chats that weren't auto-sent. */
+  teamsDrafts?: Drafts;
   /** Which commit the server runs vs. what's on disk (stale = restart needed). */
   codeStatus?: () => { running: string; current: string; stale: boolean };
   /** For Done → Azure DevOps state changes; unset when ADO is off. */
@@ -71,7 +85,14 @@ export function agentsDashboard(o: {
   reports?: ReportsDb;
   /** Bridge store dir, for the chat list; unset when the bridge is off. */
   waStoreDir?: string;
-  todoDashboardUrl: string;
+  /** Editable agent prompts. */
+  prompts?: Prompts;
+  /** Folder of git clones, for the Investigator's repo picker. */
+  reposRoot?: string;
+  /** Where the Messenger's model runs: local Ollama (default) or Claude Code (MESSENGER_AI=claude). */
+  messengerAi?: 'ollama' | 'claude';
+  /** Reference documents for the Investigator / Developer. */
+  references?: References;
 }) {
   const localHosts = new Set([`127.0.0.1:${o.port}`, `localhost:${o.port}`]);
 
@@ -103,6 +124,8 @@ export function agentsDashboard(o: {
       .filter((t) => AGENT_SOURCES.includes(t.source))
       .map((t) => {
         const bugId = bugIdOf(t);
+        // What an investigation is keyed by: the ADO id, or minus the task id for a chat task.
+        const invId = bugId ?? (t.source === 'whatsapp' || t.source === 'teams' ? chatSubject(t.id) : undefined);
         return {
           id: t.id,
           title: t.title,
@@ -116,20 +139,23 @@ export function agentsDashboard(o: {
           notes: bugId ? o.bugNotes.for(bugId) : undefined,
           // What Done does in Azure DevOps (undefined = nothing is sent).
           donePlan: bugId && o.ado ? doneLabel(TYPE_LABELS.find((l) => t.labels.includes(l)), o.reports?.get(bugId)?.verdict) : undefined,
-          investigation: bugId ? investigations.get(bugId) : undefined,
-          development: bugId ? devSessions.get(bugId) : undefined,
+          invId,
+          investigation: invId ? investigations.get(invId) : undefined,
+          development: invId ? devSessions.get(invId) : undefined,
           ...(t.source === 'whatsapp' && t.link ? waDraft(t.link) : {}),
         };
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return {
       now: new Date().toISOString(),
-      todoDashboardUrl: o.todoDashboardUrl,
       sources: {
         ado: { ...(await status('ado')), error: o.adoError, hint: o.adoOn ? undefined : 'Started with ADO=off' },
         whatsapp: { ...(await status('whatsapp')), link: await whatsappLink() },
+        teams: await status('teams'),
       },
       tasks,
+      // Teams 1:1 replies waiting for you: drafts only, no task.
+      teamsDrafts: o.teamsDrafts?.list().map((d) => ({ source: 'teams', chatJid: d.chatJid, teamsLink: d.link ?? chatLink(d.chatJid), draft: d })) ?? [],
       investigatorOn: !!o.investigator,
       developerOn: !!o.developer,
       code: o.codeStatus?.(),
@@ -142,6 +168,8 @@ export function agentsDashboard(o: {
         };
       }),
       knowledgeFile: o.investigator?.knowledgeFile,
+      /** Prefix for a work item link (+ id), for ids named in reports. */
+      adoBase: o.investigator?.bugUrl(1)?.replace(/1$/, ''),
       investigations: [...investigations.values()].map((i) => {
         const r = o.investigator!.report(i.bugId).report;
         return { ...i, link: o.investigator!.bugUrl(i.bugId), report: r ? { version: r.version, verdict: r.verdict, confidence: r.confidence } : undefined };
@@ -241,6 +269,7 @@ export function agentsDashboard(o: {
     return { people: [...senders, ...extra] };
   }
 
+
   /** Writes, by path. Each returns the JSON body to send. */
   async function write(path: string, body: Record<string, unknown>): Promise<unknown> {
     let m: RegExpExecArray | null;
@@ -257,6 +286,28 @@ export function agentsDashboard(o: {
       } catch (err) {
         throw new HttpError(400, err instanceof Error ? err.message.replace(/^ADO \S+ \S+ → /, 'Azure DevOps: ') : String(err));
       }
+    }
+
+    if ((m = /^\/api\/teams\/drafts\/(edit|send|discard)$/.exec(path))) {
+      const chatId = typeof body.chatJid === 'string' ? body.chatJid : '';
+      if (!chatId || !o.teamsDrafts) throw new HttpError(400, 'chatJid required');
+      if (m[1] === 'send') {
+        const teams = o.receivers.find((r) => r.name === 'teams') as TeamsReceiver | undefined;
+        if (!teams) throw new HttpError(409, 'Teams is off');
+        const r = await teams.sendDraft(chatId, typeof body.text === 'string' ? body.text : undefined);
+        if (!r.sent) throw new HttpError(502, `Not sent: ${r.error}`);
+        return r;
+      }
+      if (m[1] === 'edit') return o.teamsDrafts.edit(chatId, typeof body.text === 'string' ? body.text : '') ?? { ok: false };
+      o.teamsDrafts.clear(chatId);
+      return { ok: true };
+    }
+
+    if (path === '/api/settings/teams-autoreply') {
+      const names = Array.isArray(body.names) ? body.names.filter((x): x is string => typeof x === 'string') : [];
+      o.settings.setTeamsAutoReply(names);
+      o.activity.add({ source: 'dashboard', kind: 'settings', subject: 'Teams', action: 'annotated', reason: `auto-reply list: ${o.settings.teamsAutoReply.join(', ') || 'nobody'}` });
+      return { autoReply: o.settings.teamsAutoReply };
     }
 
     if ((m = /^\/api\/whatsapp\/drafts\/(edit|regenerate|discard)$/.exec(path))) {
@@ -312,7 +363,8 @@ export function agentsDashboard(o: {
       const link = task.link?.startsWith('http') ? task.link : undefined;
       let adoResult: string | undefined;
       if (action === 'done') {
-        adoResult = await doneInAdo(task);
+        // Azure DevOps only changes when the "Also update Azure DevOps" box was ticked.
+        if (body.updateAdo === true) adoResult = await doneInAdo(task);
         await o.store.close(id);
       }
       if (action === 'replied') await o.store.update(id, { labels: task.labels.filter((l) => l !== 'needs-reply') });
@@ -351,15 +403,52 @@ export function agentsDashboard(o: {
       return note;
     }
 
-    if ((m = /^\/api\/bugs\/(\d+)\/(investigate|terminal|review)$/.exec(path))) {
+    // Reference library: add a link or an uploaded file (base64 in JSON), refresh, edit, remove.
+    if (path.startsWith('/api/references')) {
+      const lib = o.references;
+      if (!lib) throw new HttpError(409, 'reference library is off');
+      const text = (k: string) => (typeof body[k] === 'string' ? (body[k] as string) : undefined);
+      try {
+        let r;
+        if (path === '/api/references/link') {
+          if (!text('url')?.trim()) throw new HttpError(400, 'url required');
+          r = await lib.addLink(text('url')!, text('title'), text('note'));
+        } else if (path === '/api/references/file') {
+          if (!text('name') || !text('data')) throw new HttpError(400, 'name and data (base64) required');
+          r = lib.addFile(text('name')!, Buffer.from(text('data')!, 'base64'), text('title'), text('note'));
+        } else if ((m = /^\/api\/references\/(\d+)\/(refresh|update|remove)$/.exec(path))) {
+          if (m[2] === 'remove') {
+            if (!lib.remove(m[1]!)) throw new HttpError(404, 'no such reference');
+            o.activity.add({ source: 'dashboard', kind: 'reference', subject: `Reference ${m[1]}`, action: 'done', reason: 'removed' });
+            return { ok: true };
+          }
+          r = m[2] === 'refresh' ? await lib.refresh(m[1]!) : lib.update(m[1]!, { title: text('title'), note: text('note') });
+        } else throw new HttpError(404, 'not found');
+        o.activity.add({ source: 'dashboard', kind: 'reference', subject: r.title, action: 'annotated', reason: `reference ${path.split('/').pop()}: ${r.source}`.slice(0, 160) });
+        return r;
+      } catch (err) {
+        if (err instanceof HttpError) throw err;
+        throw new HttpError(400, err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    // Send any agent task to the Investigator: ADO items by their id, chat tasks with what to look into.
+    if ((m = /^\/api\/tasks\/(\d+)\/investigate$/.exec(path))) {
+      if (!o.investigator) throw new HttpError(409, 'Investigator is off — Azure DevOps is not connected');
+      const task = await agentTask(m[1]!);
+      const subject = bugIdOf(task) ?? chatSubject(task.id);
+      try {
+        return await o.investigator.start(subject, typeof body.focus === 'string' ? body.focus : undefined, servicesOf(body), referencesOf(body));
+      } catch (err) {
+        throw new HttpError(400, err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    if ((m = /^\/api\/bugs\/(-?\d+)\/(investigate|terminal|review)$/.exec(path))) {
       if (!o.investigator) throw new HttpError(409, 'Investigator is off — Azure DevOps is not connected');
       const bugId = Number(m[1]);
       try {
-        if (m[2] === 'investigate') {
-          const task = (await o.store.list('work')).find((t) => bugIdOf(t) === bugId);
-          if (task && !task.labels.includes('bug')) throw new HttpError(400, 'only Bugs can be investigated');
-          return await o.investigator.start(bugId);
-        }
+        if (m[2] === 'investigate') return await o.investigator.start(bugId, typeof body.focus === 'string' ? body.focus : undefined, servicesOf(body), referencesOf(body));
         if (m[2] === 'terminal') return { result: await o.investigator.openTerminal(bugId) };
         const decision = body.decision;
         if (decision !== 'approve' && decision !== 'reject' && decision !== 'changes') throw new HttpError(400, 'decision: approve | reject | changes');
@@ -370,11 +459,21 @@ export function agentsDashboard(o: {
       }
     }
 
-    if ((m = /^\/api\/bugs\/(\d+)\/(develop|dev-terminal|dev-review)$/.exec(path))) {
+    // Close: finished with an item — hides its investigation and development from the lists.
+    if ((m = /^\/api\/bugs\/(-?\d+)\/close$/.exec(path))) {
+      if (!o.investigator && !o.developer) throw new HttpError(409, 'agents are off — Azure DevOps is not connected');
+      const bugId = Number(m[1]);
+      const dev = await o.developer?.close(bugId);
+      const inv = await o.investigator?.close(bugId);
+      if (!dev?.session && !inv) throw new HttpError(404, 'nothing to close');
+      return { ok: true, removed: dev?.removed ?? [], kept: dev?.kept ?? [] };
+    }
+
+    if ((m = /^\/api\/bugs\/(-?\d+)\/(develop|dev-terminal|dev-review)$/.exec(path))) {
       if (!o.developer) throw new HttpError(409, 'Developer is off — Azure DevOps is not connected');
       const bugId = Number(m[1]);
       try {
-        if (m[2] === 'develop') return await o.developer.start(bugId);
+        if (m[2] === 'develop') return await o.developer.start(bugId, { updateAdo: body.updateAdo === true });
         if (m[2] === 'dev-terminal') return { result: await o.developer.openTerminal(bugId) };
         const decision = body.decision;
         if (decision !== 'approve' && decision !== 'changes' && decision !== 'discard') throw new HttpError(400, 'decision: approve | changes | discard');
@@ -385,12 +484,77 @@ export function agentsDashboard(o: {
       }
     }
 
+    // Chat with an agent session: typed into its terminal.
+    if ((m = /^\/api\/bugs\/(-?\d+)\/message$/.exec(path))) {
+      const agent = body.agent === 'developer' ? o.developer : o.investigator;
+      if (!agent) throw new HttpError(409, 'agent is off — Azure DevOps is not connected');
+      if (typeof body.text !== 'string') throw new HttpError(400, 'text required');
+      try {
+        return { result: await agent.message(Number(m[1]), body.text) };
+      } catch (err) {
+        throw new HttpError(400, err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    // Per-agent settings and prompts.
+    if ((m = /^\/api\/agents\/(investigator|developer|messenger)\/settings$/.exec(path))) {
+      try {
+        const agent = m[1] as keyof AgentConfigs;
+        const patch = Object.fromEntries(Object.entries(body).filter(([k]) => Object.hasOwn(AGENT_DEFAULTS[agent], k)));
+        o.settings.setAgent(agent, patch);
+        o.activity.add({ source: 'dashboard', kind: 'agent-settings', subject: agent, action: 'annotated', reason: `settings changed: ${Object.keys(patch).join(', ')}` });
+        return await agentSettings(agent);
+      } catch (err) {
+        throw new HttpError(400, err instanceof Error ? err.message : String(err));
+      }
+    }
+    if ((m = /^\/api\/prompts\/([\w-]+)(\/reset)?$/.exec(path))) {
+      if (!o.prompts || !isPromptName(m[1]!)) throw new HttpError(404, 'no such prompt');
+      try {
+        if (m[2]) o.prompts.reset(m[1]);
+        else if (typeof body.text === 'string') o.prompts.set(m[1], body.text);
+        else throw new Error('text required');
+      } catch (err) {
+        throw new HttpError(400, err instanceof Error ? err.message : String(err));
+      }
+      o.activity.add({ source: 'dashboard', kind: 'prompt', subject: m[1], action: 'annotated', reason: m[2] ? 'prompt reset to default' : 'prompt edited' });
+      return { ok: true, edited: o.prompts.edited(m[1]) };
+    }
+
     if ((m = /^\/api\/bugs\/(\d+)\/notes\/(\d+)\/delete$/.exec(path))) {
       if (!o.bugNotes.remove(Number(m[1]), Number(m[2]))) throw new HttpError(404, 'no such note');
       return { ok: true };
     }
 
     throw new HttpError(404, 'not found');
+  }
+
+  async function agentSettings(agent: keyof AgentConfigs) {
+    const config = o.settings.agents[agent];
+    const local = agent === 'messenger' && o.messengerAi !== 'claude';
+    const picked = new Set(agent === 'investigator' ? o.settings.agents.investigator.repos : []);
+    return {
+      agent,
+      config,
+      prompts: o.prompts?.list(agent) ?? [],
+      // The Messenger on Ollama picks from the models pulled on this Mac.
+      models: local ? ['', ...(await ollamaModels())] : MODELS,
+      engine: agent === 'messenger' ? (local ? 'ollama' : 'claude') : undefined,
+      defaultModel: local ? (process.env.OLLAMA_MODEL ?? DEFAULT_OLLAMA_MODEL) : undefined,
+      permissionModes: agent === 'developer' ? PERMISSION_MODES : undefined,
+      repos: agent === 'investigator' && o.reposRoot ? allRepos(o.reposRoot).map((r) => ({ name: r.name, remote: r.remote, picked: picked.has(r.name) })) : undefined,
+      reposRoot: agent === 'investigator' ? o.reposRoot : undefined,
+    };
+  }
+
+  function conversation(bugId: number, agent: string) {
+    const a = agent === 'developer' ? o.developer : o.investigator;
+    if (!a) throw new HttpError(409, 'agent is off — Azure DevOps is not connected');
+    try {
+      return a.conversation(bugId);
+    } catch (err) {
+      throw new HttpError(404, err instanceof Error ? err.message : String(err));
+    }
   }
 
   return async function handle(req: Request): Promise<Response | undefined> {
@@ -403,13 +567,18 @@ export function agentsDashboard(o: {
     try {
       if (req.method === 'GET') {
         if (PAGES.has(url.pathname)) return new Response(page, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        const as = /^\/api\/agents\/(investigator|developer|messenger)\/settings$/.exec(url.pathname);
+        if (as) return Response.json(await agentSettings(as[1] as keyof AgentConfigs), { headers: { 'Cache-Control': 'no-store' } });
+        const conv = /^\/api\/bugs\/(-?\d+)\/conversation$/.exec(url.pathname);
+        if (conv) return Response.json(conversation(Number(conv[1]), url.searchParams.get('agent') ?? 'investigator'), { headers: { 'Cache-Control': 'no-store' } });
         if (url.pathname === '/api/overview') return Response.json(await overview(), { headers: { 'Cache-Control': 'no-store' } });
         if (url.pathname === '/api/whatsapp/chats') return Response.json(chats(), { headers: { 'Cache-Control': 'no-store' } });
         if (url.pathname === '/api/whatsapp/people') return Response.json(people(), { headers: { 'Cache-Control': 'no-store' } });
+        if (url.pathname === '/api/references') return Response.json({ references: o.references?.list() ?? [], index: o.references?.indexFile }, { headers: { 'Cache-Control': 'no-store' } });
         if (url.pathname === '/api/activity') return Response.json(searchActivity(url.searchParams), { headers: { 'Cache-Control': 'no-store' } });
-        const dev = /^\/api\/bugs\/(\d+)\/dev$/.exec(url.pathname);
+        const dev = /^\/api\/bugs\/(-?\d+)\/dev$/.exec(url.pathname);
         if (dev && o.developer) return Response.json(o.developer.changes(Number(dev[1])), { headers: { 'Cache-Control': 'no-store' } });
-        const rep = /^\/api\/bugs\/(\d+)\/report$/.exec(url.pathname);
+        const rep = /^\/api\/bugs\/(-?\d+)\/report$/.exec(url.pathname);
         if (rep && o.investigator) return Response.json(o.investigator.report(Number(rep[1])), { headers: { 'Cache-Control': 'no-store' } });
         throw new HttpError(404, 'not found');
       }

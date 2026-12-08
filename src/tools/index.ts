@@ -1,23 +1,10 @@
-import { backlogTools } from './backlog.ts';
-import { briefTools } from './brief.ts';
-import { captureTools } from './capture.ts';
 import type { ToolDef } from './define.ts';
-import { fileTools } from './files.ts';
-import { memoryTools } from './memory.ts';
-import { planTools } from './plan.ts';
-import { questionTools } from './questions.ts';
+import { entryTools } from './entries.ts';
 import { reportTools } from './reports.ts';
-import { taskTools } from './tasks.ts';
+import { topicTools } from './topics.ts';
 
-/** Every tool the server exposes. Add a group here and it's registered. */
-export const ALL_TOOLS: ToolDef[] = [
-  ...taskTools,
-  ...backlogTools,
-  ...planTools,
-  ...questionTools,
-  ...memoryTools,
-  ...captureTools,
-  ...fileTools,
-  ...briefTools,
-  ...reportTools,
-] as ToolDef[];
+/**
+ * Every tool the server exposes: the memory bank, plus the report tools the
+ * Investigator and Developer sessions use. Add a group here and it's registered.
+ */
+export const ALL_TOOLS: ToolDef[] = [...topicTools, ...entryTools, ...reportTools] as ToolDef[];
